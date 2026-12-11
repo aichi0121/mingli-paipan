@@ -1867,6 +1867,8 @@ details.kb-section summary::after{display:none;}
 .report-reading dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 .report-reading dd{margin:0;}
 .report-reading ul{list-style:square;padding-left:1.4rem;}
+.report-reading .natal-dayun-list{list-style:disc;padding-left:1.35rem;margin-top:8px;}
+.report-reading .natal-dayun-list li{margin:5px 0;}
 .annual-view-controls{margin:0 auto;max-width:790px;text-align:right;}
 .annual-view-controls select{margin-left:8px;padding:6px;}
 @media print{
@@ -1893,9 +1895,11 @@ details.kb-section summary::after{display:none;}
   #annual-print-report .annual-print-footer{border-top:1px solid #cbd3c9;padding-top:3mm;margin-top:auto;}
   #annual-print-report .annual-print-page + .annual-print-page{break-before:page;}
   #annual-print-report .annual-print-checks{margin:5mm 0;padding:6mm 8mm;background:#f4ede3;}
-  #annual-print-report ul{padding:0;list-style:none;margin:3mm 0 0;}
-  #annual-print-report li{display:flex;gap:3mm;align-items:flex-start;margin:3mm 0;}
-  #annual-print-report li::before{content:'';display:block;width:3mm;height:3mm;margin-top:.42em;border:1px solid #486054;flex-shrink:0;}
+  #annual-print-report .annual-print-checks ul{padding:0;list-style:none;margin:3mm 0 0;}
+  #annual-print-report .natal-dayun-list{padding-left:4.5mm;list-style:disc;margin:2.5mm 0 0;font-size:9.8pt;line-height:1.55;}
+  #annual-print-report .natal-dayun-list li{margin:1.5mm 0;}
+  #annual-print-report .annual-print-checks li{display:flex;gap:3mm;align-items:flex-start;margin:3mm 0;}
+  #annual-print-report .annual-print-checks li::before{content:'';display:block;width:3mm;height:3mm;margin-top:.42em;border:1px solid #486054;flex-shrink:0;}
 }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/lunar-javascript/lunar.js"></script>
@@ -5953,16 +5957,73 @@ function buildNatalClientReport(){
   const relation=relationStar==='比肩'
     ? '你可能特別在意關係裡能不能平等商量、各自保有空間。習慣自己處理事情時，對方可能以為你不需要他。把「我想自己決定哪一部分」和「我希望你怎麼陪我」一起說出來，會比只說結果更容易讓對方理解。'
     : '與其等對方猜到你的期待，可以先談你希望怎麼分工、什麼事想自己決定，以及哪種支援會讓你感到被照顧。';
+
+  // 五行喜忌實務應用（不迷信、重生活與工作落地）
+  const favWxList=(yongshen.match(/[木火土金水]/g)||[]);
+  const avoidWxList=(jishenWuxing.match(/[木火土金水]/g)||[]);
+  const wxPracticalGuide={
+    木:'適合梳理架構、規劃新方向、靠近自然綠意或木質器物，但點子多時需設定收斂與完成條件。',
+    火:'適合提案表達、公開分享、帶動氣氛或暖色／照明充足的空間，但節奏快時要留意情緒與用眼負荷。',
+    土:'適合建立流程、整理帳務與穩健交付，並善用陶土、石材或沉穩色系定錨，避免過度承擔。',
+    金:'適合制定規則、核對細節與精簡步驟，並以俐落秩序或金屬／白灰系輔助，避免過度挑剔。',
+    水:'適合深度思考、研究彙整、流動溝通或保留留白時間，並留意作息與身心恢復。'
+  };
+  const balanceGuideText=[
+    `這張盤的喜用五行參考為【${yongshen}】，相對需留意消耗或失衡的五行方向為【${jishenWuxing}】（喜用神：${xiyongShen}；忌神：${xijiShen}）。`,
+    ...favWxList.map(wx=>`善用【${wx}】：${wxPracticalGuide[wx]||'依實際情境彈性運用。'}`),
+    avoidWxList.length?`留意【${avoidWxList.join('、')}】比重偏高或受壓時的節奏調整：遇到相關課題時，先回到現實條件、睡眠與分工界線，不把單一五行當成唯一成敗。`:''
+  ].filter(Boolean).join(' ');
+
+  // 先天體質與日常節奏整合
+  const wxCountSummary=`木${visibleWxCounts['木']||0}、火${visibleWxCounts['火']||0}、土${visibleWxCounts['土']||0}、金${visibleWxCounts['金']||0}、水${visibleWxCounts['水']||0}`;
+  const healthRhythmText=[
+    '先保留睡眠、用餐與活動的基本時段。遇到新承諾，問自己要從哪裡挪出時間；如果答案總是休息或相處時間，就先縮小承諾再答應。',
+    `從原局五行分布（${wxCountSummary}）與日主【${riTg}${riWx}】來看，日常保養重點在【${WX_ORGAN[riWx]||'身心平衡'}】${weakWx?`與較弱或受耗的【${weakWx}】（${WX_ORGAN[weakWx]||'相關系統'}）`:''}。`,
+    isExtremeStrength()
+      ? `日主【${riWx}】能量較集中時，容易出現筋骨緊繃、腦袋停不下來或把壓力悶住的狀況，建議用規律運動、伸展與適度輸出把能量順開。`
+      : !isStrong
+        ? '承接任務或人情較多時，體力與恢復速度容易落後，睡前減少螢幕與工作輸入、固定吃飯與留白，比臨時補救更有效。'
+        : '能量具備一定底氣，但長期趕工仍會累積疲勞，建議把固定休息排進週行事曆，而非等累垮才停下來。'
+  ].join(' ');
+
+  // 人生十年大運總覽（標註發力期／調整期）
+  const favSet=new Set(favWxList);
+  const avoidSet=new Set(avoidWxList);
+  const classifyDayun=(dyWx,dyShen)=>{
+    const isFav=favSet.has(dyWx);
+    const isAvoid=avoidSet.has(dyWx);
+    if(isFav&&!isAvoid) return {stage:'發力推進期',note:'較能順著優勢與資源推進，適合做中長期布局與成果累積。'};
+    if(isAvoid&&!isFav) return {stage:'調整蓄力期',note:'外在環境或消耗較明顯，適合先穩住節奏、盤點資源與守成。'};
+    if(['食神','傷官','正財','偏財'].includes(dyShen)) return {stage:'實作變現期',note:'著重作品輸出、客戶互動與實際回饋，依現況分批推進。'};
+    return {stage:'轉折適應期',note:'能量有進有退，適合邊走邊校準目標與界線。'};
+  };
+  const dyRowsHtml=dayunList.length ? dayunList.map(dy=>{
+    const gz=dy['干支']||'';
+    const shen=toTrad(dy['天干十神']||'');
+    const dyWx=WX_MAP[gz[0]]||WX_MAP[gz[1]]||'';
+    const startAge=dy['开始年龄']??'';
+    const endAge=dy['结束年龄']??'';
+    const startYear=dy['开始年份']||'';
+    const endYear=dy['结束']||'';
+    const isCur=curDy && curDy['干支']===gz && String(curDy['开始年份']||'')===String(startYear||'');
+    const info=classifyDayun(dyWx,shen);
+    const ageSpan=(startAge!==''||endAge!=='')?`${startAge}～${endAge}歲`:'';
+    const yrSpan=(startYear||endYear)?`${startYear}～${endYear}`:'';
+    const meta=[ageSpan,yrSpan].filter(Boolean).join('（')+(ageSpan&&yrSpan?'）':'');
+    return `<li><strong>${aiEscape(gz||'—')}（${aiEscape(shen||'—')}／${aiEscape(dyWx||'—')}）</strong>${meta?`・${aiEscape(meta)}`:''}${isCur?'【目前所在】':''} — <strong>${aiEscape(info.stage)}</strong>：${aiEscape(info.note)}</li>`;
+  }).join('') : '<li>目前排盤未列出完整大運清單，可於大運流年表核對起運年齡與各步干支。</li>';
+
   const card=(label,title,body)=>`<section class="annual-print-card"><p class="annual-print-kicker">${label}</p><h2>${aiEscape(title)}</h2><p>${aiEscape(body)}</p></section>`;
   const basis=(body)=>`<section class="annual-print-basis"><h2>命盤依據</h2><p>${aiEscape(body)}</p></section>`;
   const header=label=>`<header class="annual-print-running"><span>${name}　／　個人命盤書面報告</span><span>${label}</span></header>`;
-  const footer=n=>`<footer class="annual-print-footer"><span>Doris 的八字路口相談室</span><span>${n} / 3</span></footer>`;
+  const footer=n=>`<footer class="annual-print-footer"><span>Doris 的八字路口相談室</span><span>${n} / 4</span></footer>`;
   const pillars=pillarList.map(({label,tg,dz})=>`${label}${tg}${dz}`).join('、');
   return `<div class="annual-print-page">
     <header class="annual-print-hero"><p class="annual-print-kicker">Doris 的八字路口相談室</p><h1>看懂你的個人命盤</h1><p>${name}　｜　個人命盤書面報告</p></header>
     ${card('命盤底色',peers>=3?'有自己的做法，也需要決定的空間':'找出最能發揮的做事條件',workStyle)}
     ${card('生活裡怎麼看','想法太多時，先讓別人看見一版','例如開會時，你已經想到幾種做法，同事還在確認要解決什麼。可以先說你理解的目標，再拿一版小提案一起討論。對方容易跟上，你也能早一點知道問題落在哪裡。')}
-    ${basis(`${pillars}。以日干「${riTg}」為觀察起點，比肩 ${peers-jieCaiEntries.length} 處、劫財 ${jieCaiEntries.length} 處。按其他天干與各柱藏干逐處計數，日干本身不計，地支不再重複加計。網站判為「${strongLabel}」，老師位置法為「${weightedStrength.label}」${weightedStrength.support} 分。分數與出現次數採不同計法。${birthHourBoundaryNote(client)}`)}
+    ${card('能量平衡指南','把五行喜忌轉化為日常選擇',balanceGuideText)}
+    ${basis(`${pillars}。以日干「${riTg}」為觀察起點，比肩 ${peers-jieCaiEntries.length} 處、劫財 ${jieCaiEntries.length} 處。按其他天干與各柱藏干逐處計數，日干本身不計，地支不再重複加計。網站判為「${strongLabel}」，老師位置法為「${weightedStrength.label}」${weightedStrength.support} 分；喜用五行參考【${yongshen}】、忌五行【${jishenWuxing}】。${birthHourBoundaryNote(client)}`)}
     ${footer(1)}
   </div><div class="annual-print-page">
     ${header('事業與財務')}
@@ -5971,12 +6032,22 @@ function buildNatalClientReport(){
     ${basis(`原局有 ${output} 個和表達、交付相關的訊號（食神、傷官），以及 ${wealth} 個和資源、交易相關的訊號（正財、偏財）。這裡用兩組線索討論做出成果與收款之間的關係。`)}
     ${footer(2)}
   </div><div class="annual-print-page">
+    ${header('人生十年大運總覽')}
+    <section class="annual-print-card">
+      <p class="annual-print-kicker">大運走勢總覽</p>
+      <h2>從起運到長年的十年節奏地圖</h2>
+      <p>大運代表不同人生階段的外在環境與重心轉換。以下整理各步大運干支、歲數與年份區間，並標示較適合推進發力或適合調整蓄力的階段，實際選擇仍以你的現實條件與意願為先。</p>
+      <ul class="natal-dayun-list">${dyRowsHtml}</ul>
+    </section>
+    ${basis(`起運記載：${bazi['大运']?.['起运年龄']||'—'} 歲起運${bazi['大运']?.['起运日期']?`（${bazi['大运']['起运日期']}）`:''}。發力推進期與調整蓄力期係依本盤喜用五行【${yongshen}】、忌五行【${jishenWuxing}】與大運十神屬性對照整理，供長遠規劃參考。`)}
+    ${footer(3)}
+  </div><div class="annual-print-page">
     ${header('關係與生活')}
     ${card('親近關係','把自主與需要都說出口',relation)}
     ${basis(relationStar?`親近關係從日支看。你的日支是${riDz}，主要藏干是${relationStem}，對日干屬於${relationStar}。這裡把它用來觀察彼此的空間、需要和分工。`:'可從實際的相處和分工安排核對這段解讀。')}
-    ${card('日常節奏','為重要的事留出時間','先保留睡眠、用餐與活動的基本時段。遇到新承諾，問自己要從哪裡挪出時間。如果答案總是休息或相處時間，就先縮小承諾再答應。')}
+    ${card('日常節奏與體質保養','為重要的事留出時間，也顧好身體底氣',healthRhythmText)}
     ${card('給你的結語','先選一個最近遇到的場景',`${client.name||'你'}，閱讀這份報告時，可以先選一段最貼近你的處境。下一次提出想法、談合作或和親近的人協調時，只試一個改變，觀察它有沒有讓你更容易表達自己，也更容易和對方一起把事情做完。`)}
-    ${footer(3)}
+    ${footer(4)}
   </div>`;
 }
 function buildAnnualClientReport(){
@@ -5987,23 +6058,77 @@ function buildAnnualClientReport(){
   const deliveryYear=Number(new Intl.DateTimeFormat('en',{timeZone:'Asia/Taipei',year:'numeric'}).format(now));
   const deliveryMonth=Number(new Intl.DateTimeFormat('en',{timeZone:'Asia/Taipei',month:'numeric'}).format(now));
   const closing=reportYear<deliveryYear||(reportYear===deliveryYear&&deliveryMonth>=11);
-  const title=closing?'回看做過的事，留下值得延續的成果'
-    : isTrial?'先做一個小試驗，再決定要不要做大'
-    : isRepeat?'把有效的做法，變成可以再做一次的服務'
-    : annualConclusion;
-  const themeFor=star=>({
-    比肩:'先釐清自己想走的方向',
-    傷官:'讓真實使用者試用，看看是否值得繼續',
-    食神:'整理驗證過的做法，讓下一次交付更穩',
-    正財:'整理固定收入、成本和收款安排'
-  }[star]||annualPlan(star)[0]);
+
+  // 各十神流年核心主題與情境文案（補足非傷官／食神的完整十神顆粒度）
+  const tenGodThemeMap={
+    比肩:'先釐清自己想走的方向，把自主權與合作界線說清楚',
+    劫財:'留意資源共享、合作分工與人情開支，先算清再承諾',
+    食神:'整理驗證過的做法，讓下一次交付更穩、更省力',
+    傷官:'讓真實使用者試用，看看是否值得繼續或調整做法',
+    正財:'整理固定收入、成本和收款安排，建立可預期的現金流',
+    偏財:'把握專案、人脈與彈性機會，先設篩選條件再投入',
+    正官:'把責任、制度與承諾對齊，在清楚的規則裡累積信任',
+    七殺:'面對壓力測試與果斷取捨，先抓核心任務、避免硬扛多頭',
+    正印:'補足方法、專業底氣與支援系統，先穩住再擴張',
+    偏印:'深化獨立思考與專業整理，留出安靜時間釐清下一步'
+  };
+  const themeFor=star=>tenGodThemeMap[star]||annualPlan(star)[0];
   const priorStem=TG_ARR[(reportYear-5)%10];
   const priorTheme=themeFor(toTrad(getShishen(riTg,priorStem)));
   const annualMeaning=isTrial?'偏向把想法拿出去試，從實際回饋找出值得留下的部分'
     : isRepeat?'偏向整理方法，讓已證明有效的成果可以穩定重做'
     : themeFor(lyStar);
-  const annualBasis=`以你的日干「${riTg}」為起點，${lyYear} 年「${lyTg}」在八字裡稱為${lyStar}，這裡解讀為${annualMeaning}。`;
+  const title=closing?'回看做過的事，留下值得延續的成果'
+    : isTrial?'先做一個小試驗，再決定要不要做大'
+    : isRepeat?'把有效的做法，變成可以再做一次的服務'
+    : annualMeaning;
+
+  // 大運 × 流年化學反應與年度關鍵字定調
+  const dyFamily=tenGodFamily(curDyShen);
+  const lyFamily=tenGodFamily(lyStar);
+  const sameElementDyLy=curDyWx&&lyWx&&curDyWx===lyWx;
+  const genDyToLy=curDyWx&&lyWx&&ELEMENT_GENERATES[curDyWx]===lyWx;
+  const genLyToDy=curDyWx&&lyWx&&ELEMENT_GENERATES[lyWx]===curDyWx;
+  const clashDyLy=curDyDz&&lyDz&&SIX_CLASH[curDyDz]===lyDz;
+  const interactSummaryParts=[];
+  if(curDyGz){
+    if(genDyToLy){
+      interactSummaryParts.push(`大運【${curDyGz}（${curDyShen}）】生助流年【${lyGz}（${lyStar}）】，長線背景正在替今年的行動提供燃料與舞台，把「${tenGodLifeExamples(curDyShen)}」轉化為「${tenGodLifeExamples(lyStar)}」的具體推進。`);
+    }else if(genLyToDy){
+      interactSummaryParts.push(`流年【${lyGz}（${lyStar}）】反過來滋養大運【${curDyGz}（${curDyShen}）】，今年做的嘗試與累積，會回頭充實這十年的核心課題。`);
+    }else if(sameElementDyLy){
+      interactSummaryParts.push(`大運【${curDyGz}】與流年【${lyGz}】同氣相疊（${lyWx}行能量集中），今年的主題體感會比平常更鮮明，切忌一次開太多支線。`);
+    }else if(clashDyLy){
+      interactSummaryParts.push(`流年地支【${lyDz}】與大運地支【${curDyDz}】形成六沖，這段期間容易出現計畫變動、搬遷或重新排程，保留彈性比硬撐更重要。`);
+    }else{
+      interactSummaryParts.push(`大運【${curDyGz}（${curDyShen}）】提供十年底盤，流年【${lyGz}（${lyStar}）】主導今年事件節奏；兩者屬於「${dyFamily||'階段課題'}」與「${lyFamily||'年度行動'}」的搭配，需要分清長線布局與今年可驗收的小步。`);
+    }
+  }
+  const annualKeyword=`${lyYear}年度節奏關鍵字：「${lyStar} × ${curDyShen||'階段節奏'}」｜${isTrial?'先試後定、收斂戰線':isRepeat?'流程複用、穩健交付':'聚焦可驗收成果、守住界線'}`;
+  const annualBasis=`以你的日干「${riTg}」為起點，${lyYear} 年「${lyTg}」在八字裡稱為${lyStar}，這裡解讀為${annualMeaning}。${interactSummaryParts.join('')}`;
   const luckBasis=curDyGz?`排盤記載 ${bazi['大运']?.['起运年龄']||'—'} 歲起運${bazi['大运']?.['起运日期']?`（${bazi['大运']['起运日期']}）`:''}。${lyYear} 年所在的大運是${curDyGz}（${curDyShen}）${luckYearRange?`，按大運表列為 ${luckYearRange}`:''}。${tenGodFamily(curDyShen)==='財星'?'因此也把客戶需求、費用和收款納入考量。':'年度安排也要放回這段較長的背景一起看。'}`:'';
+
+  // 太歲、刑沖破害與流年健康／避坑提醒
+  const branchRoles=[
+    {label:'年柱',dz:nian['地支']?.['地支']||''},
+    {label:'月柱',dz:yue['地支']?.['地支']||''},
+    {label:'日柱',dz:riDz},
+    {label:'時柱',dz:shi['地支']?.['地支']||''},
+    ...(curDyDz?[{label:'大運',dz:curDyDz}]:[])
+  ].filter(item=>item.dz);
+  const sixBreakMap={子:'酉',酉:'子',丑:'辰',辰:'丑',寅:'亥',亥:'寅',卯:'午',午:'卯',巳:'申',申:'巳',未:'戌',戌:'未'};
+  const sixHarmMap={子:'未',未:'子',丑:'午',午:'丑',寅:'巳',巳:'寅',卯:'辰',辰:'卯',申:'亥',亥:'申',酉:'戌',戌:'酉'};
+  const tsuiInteractions=[];
+  for(const item of branchRoles){
+    if(item.dz===lyDz) tsuiInteractions.push(`流年【${lyDz}】與${item.label}【${item.dz}】伏吟／同支並見，該宮位對應的事務與心境會特別有感`);
+    if(SIX_CLASH[lyDz]===item.dz) tsuiInteractions.push(`流年【${lyDz}】與${item.label}【${item.dz}】形成六沖，行程、合作條件或生活安排容易出現變動，宜預留備案`);
+    if(sixBreakMap[lyDz]===item.dz) tsuiInteractions.push(`流年【${lyDz}】與${item.label}【${item.dz}】帶相破訊號，容易在細節溝通、約定修改或小物件耗損上反覆`);
+    if(sixHarmMap[lyDz]===item.dz) tsuiInteractions.push(`流年【${lyDz}】與${item.label}【${item.dz}】帶相害訊號，相處或合作時容易有說不出口的憋屈或誤會，建議把話攤開確認`);
+  }
+  const taiSuiSummary=tsuiInteractions.length
+    ? `${lyYear}年太歲干支為【${lyGz}】（地支屬${lyWx}）。盤中互動提醒：${tsuiInteractions.join('；')}。這些互動是提醒你提早對齊細節與留出緩衝，不是宿命凶兆。`
+    : `${lyYear}年太歲干支為【${lyGz}】（地支屬${lyWx}），流年地支與原局及大運地支未見明顯直接刑沖破害，整體節奏相對平穩，仍以按部就班與確認細節為主。`;
+
   const outlook=isTrial?[
     '碰到做法卡住、成果沒有被看見的時候，你可能比平常更想自己出手改一版，或更快把意見說出來。這股想動手的勁，能讓原本只停在腦中的構想變成看得見的東西。麻煩也容易出在同一處：一有新點子就再開一條線，最後每件事都有進度，卻很難看出哪件值得留下。',
     '把這一年的折騰感理解成試出取捨的過程。別人願意花時間採用、再次找你，或願意付費，會比一句「很有意思」更能幫你判斷這條路。若某件事做起來很有成就感，但每次都得投入大量臨時救火，也值得把它記下來。',
@@ -6012,31 +6137,39 @@ function buildAnnualClientReport(){
     '這一年比較像把桌上的草稿收攏，而不是一直開新檔。做過一次、得到過實際回饋的事，可能更值得再做一遍。順手感常出現在你少解釋一次、少改一輪，或發現對方願意按同一個方式再合作的時候。',
     '打磨一件事也可能讓人捨不得交出去。想讓成果更完整時，先問對方實際需要什麼，以及哪些細節做得再精緻也不影響使用。把完成條件說清楚，會比自己反覆琢磨更容易找到剛好的品質。',
     '可以從一份已被採用的提案、一段講解或一套做事步驟開始。把它整理成下一次也用得上的流程，再觀察是否更省力、比較少返工，也能留下時間處理其他事。若手上沒有已驗證的成果，先做一次小型交付，等收到回饋再定流程。'
-  ]:[`把「${annualConclusion}」當作觀察起點。遇到新的安排時，看看哪一件既符合目前的生活，也能留下可驗收的成果。`];
+  ]:[
+    `這一年圍繞【${lyStar}】展開，${tenGodLifeExamples(lyStar)}。遇到新的安排時，先看哪一件既符合目前的生活節奏，也能留下可驗收的成果。`,
+    `${annualKeyword}。與其同時追逐所有方向，不如挑出一件最能代表今年主題的事，把範圍、時間與驗收標準寫清楚，讓每一步都能累積成可回看的經驗。`
+  ];
+
   const spouseStem=ri['地支']?.['藏干']?.['主气']?.['天干'];
   const relationshipBasis=spouseStem
     ? `八字用日支看親近關係。你的日支是${riDz}，主要藏干是${spouseStem}（${toTrad(getShishen(riTg,spouseStem))}）。這份報告用它來討論各自做主的空間，以及遇到共同安排時怎麼談。`
     : '這一段把年度主題用在共同時間與分工的討論上。';
+
+  const healthAvoidText=`流年【${lyGz}（${lyWx}）】下，健康與避坑重點在於留意【${WX_ORGAN[lyWx]||'身心能量'}】與原局日主【${riWx}】對應的【${WX_ORGAN[riWx]||'日常作息'}】；三大避坑提醒：1. 別同時開太多新線或隨意追加承諾；2. 涉及金錢、報價與條款先寫明再動工；3. 感到疲勞或溝通卡關時先暫停、補眠與對齊預期。`;
+
   const sections=isTrial?[
     ['事業與工作','用一件小事驗證需求','選一份提案、作品或工作方法，請實際會用到的人試用。記下對方願不願採用、付費或續做，以及最想你改的一件事。'],
     ['財務與合作','先算這次值不值得續做','試行前寫清交付項目、報價、修改上限及收款日。結案後比對實收、直接成本和工時，決定續做、調價或暫停。'],
     ['感情與人際','接新案前先說清楚會影響什麼','若試行會占用原有約定，先告訴伴侶、家人或夥伴會占用哪些時段、希望誰幫忙，以及試行結束後何時一起檢視。'],
-    ['生活節奏','替試行設一個停下來的條件','先訂每週可投入的時數，保留睡眠、用餐和活動時間。如果新增工作擠掉原定休息或重要約定，先縮小試行範圍。']
+    ['生活節奏與避坑','替試行設一個停下來的條件',`先訂每週可投入的時數，保留睡眠、用餐和活動時間。如果新增工作擠掉原定休息或重要約定，先縮小試行範圍。${healthAvoidText}`]
   ]:isRepeat?[
     ['事業與工作','把成功一次的做法寫成流程','已有成果時，把適用對象、交付範圍、步驟和驗收條件寫成一頁，再照同一套流程做第二次。若還沒有成果，先完成一次小型驗證。'],
     ['財務與合作','比兩次交付，再決定接單量','比對兩次交付的實收、工時、返工次數與收款進度。若第二次仍頻繁增加範圍，先調整方案或價格，再增加接單量。'],
     ['感情與人際','把固定工作量放進共同日程','若某項工作開始反覆交付，和伴侶、家人或合作夥伴對照行事曆，約定固定工作與相處時段，也說好臨時加單時由誰先通知。'],
-    ['生活節奏','用第二次的實際工時排下次','把準備、修改和收尾都算進排程，保留規律睡眠與用餐。若再做一次仍得擠掉休息，先簡化流程或減少同時承接的件數。']
+    ['生活節奏與避坑','用第二次的實際工時排下次',`把準備、修改和收尾都算進排程，保留規律睡眠與用餐。若再做一次仍得擠掉休息，先簡化流程或減少同時承接的件數。${healthAvoidText}`]
   ]:[
     ['事業與工作','用一項成果檢查方向',annualAction],
     ['財務與合作','承諾之前先看手上的資源','記下必要支出、待收款與可投入工時，再決定是否承接新工作。'],
     ['感情與人際','把期待說成具體分工','找一項正在協調的安排，列出雙方能承擔的事與下一次確認的時間。'],
-    ['生活節奏','留出可以休息的時間','保留固定睡眠、用餐和活動時間。工作量增加時，先調整一項非必要承諾。']
+    ['生活節奏與避坑','留出可以休息的時間',`保留固定睡眠、用餐和活動時間。工作量增加時，先調整一項非必要承諾。${healthAvoidText}`]
   ];
+
   if(closing){
     sections[0]=['事業與工作','回看哪件事真的有人願意用','容易卡在幾個點子都做了一點，最後沒有可比較的結果。從已完成的提案或作品挑一項，整理實際採用的回饋和對方最希望你改的地方。'];
     sections[1]=['財務與合作','把已做完的案子算清楚','忙碌容易被誤當成有進展。核對一筆實收、直接成本和工時，再寫出下一次要沿用、調價或停掉的條件。'];
-    sections[3]=['生活節奏','找出哪種承諾最常擠掉休息','回想最近一次因趕工打亂睡眠、用餐或私人約定的情形。下次同類任務開始前，先訂工時上限或縮小交付範圍。'];
+    sections[3]=['生活節奏與避坑','找出哪種承諾最常擠掉休息',`回想最近一次因趕工打亂睡眠、用餐或私人約定的情形。下次同類任務開始前，先訂工時上限或縮小交付範圍。${healthAvoidText}`];
   }else if(isRepeat){
     sections[0][2]+=' 若一直改細節卻還沒交付，先訂一份對方能驗收的完成清單，把其他想改的項目留到交付後。';
   }else if(isTrial){
@@ -6047,13 +6180,16 @@ function buildAnnualClientReport(){
       ? ['感情與人際','給對方一點跟上你的時間','單身時，留意自己是否特別欣賞直率、有主見的人，也試著表達你想被怎麼對待。有伴時，忙起來若容易一句話就下結論，可以先說自己在急什麼，再聽對方最在意的一件事。']
       : ['感情與人際','讓關係裡的照顧能被感受到','單身時，多觀察相處是否自在、承諾是否做得到。若習慣自己處理一切，可以從接受一件小幫忙開始。有伴時，別讓默契變成各自悶著做；除了對時間，也說說最近哪件小事讓你感到被照顧。'];
   }
+
   const checks=closing?['選出一件已完成、有人願意繼續使用的成果。','核對該成果的實收、成本與實際工時。','寫下下一次要沿用、調價或停掉的條件。']
     :isTrial?['完成一次小範圍試行，留下實際使用者的回饋。','記下實收、直接成本與實際工時。','做出續做、調價或暫停的決定，並寫下一項理由。']
     :isRepeat?['完成一頁交付流程，列出範圍與驗收條件。','依同一套流程完成第二次交付。','比較兩次的工時與返工，再決定是否固定方案。']
     :['選定一項年度目標及驗收條件。','確認預算、工時與分工。','完成一次回顧並記錄下一步。'];
+
   const example=isTrial
     ? '例如收到一個「你先自由發揮」的邀約，腦中一下冒出三個方向。回看這次合作時，可以問：哪一版真的被採用？哪一輪修改是因為一開始沒談清楚？'
     : isRepeat?'例如第二次接到類似需求時，你發現大部分說明都講過。把常被問的問題和交付範例先寄給對方，你就能把力氣留給真正需要客製的部分。':'';
+
   const possibleChanges=isTrial?[
     '回頭看，你會更容易分辨哪種提案只讓人說有趣，哪種真的有人想用。',
     '下次談同類合作時，你可能更早察覺哪個條件需要重談。',
@@ -6063,29 +6199,78 @@ function buildAnnualClientReport(){
     '兩次放在一起看，你會比較有把握判斷利潤是偶然，還是能穩定留下來。',
     '把被照顧的感受說出口，對方可能更容易知道哪些小事值得繼續做。'
   ]:[];
+
   const section=([label,heading,action],index)=>`<section class="annual-print-card"><p class="annual-print-kicker">${label}</p><h2>${aiEscape(heading)}</h2><p>${aiEscape(action)}</p>${
     sections[index]?.[0]===label&&possibleChanges[index]? `<p class="annual-print-result">${aiEscape(possibleChanges[index])}</p>`:''
   }</section>`;
-  const seasonalNotes={
-    木:['先收斂選項','把想做的事寫下來，只選一項值得試的做法。','回看哪些想法真的做過，哪些只增加待辦。'],
-    火:['把成果拿出去','安排一次試用、展示或交付，留下一則真實回饋。','找出哪次展示或交付換來採用、續做或具體意見。'],
-    土:['把成本與範圍寫清楚','核對報價、實收和工時，收斂容易追加的交付項目。','核對哪一項交付的實收、成本和工時最值得延續。'],
-    金:['用標準整理做法','和對方對齊驗收條件，刪掉一直返工卻不影響使用的步驟。','挑一個反覆返工的地方，寫進下一次的驗收條件。'],
-    水:['留一輪回顧的時間','整理紀錄、讓工作量回到可負荷的範圍，再選下一步。','整理已完成的成果和待收款，決定哪些要結案、哪些帶進下一年。']
+
+  // 12 節氣流月月曆（寅月～丑月，標註關鍵行動月與調整留白月）
+  const favWxSet=new Set((yongshen.match(/[木火土金水]/g)||[]));
+  const avoidWxSet=new Set((jishenWuxing.match(/[木火土金水]/g)||[]));
+  const yearStemIdx=((reportYear-4)%10+10)%10;
+  const yinStartIdx=[2,4,6,8,0,2,4,6,8,0][yearStemIdx];
+  const solarTwelveBranches=[
+    {branch:'寅',term:'立春',calMonth:2,season:'春'},
+    {branch:'卯',term:'驚蟄',calMonth:3,season:'春'},
+    {branch:'辰',term:'清明',calMonth:4,season:'春'},
+    {branch:'巳',term:'立夏',calMonth:5,season:'夏'},
+    {branch:'午',term:'芒種',calMonth:6,season:'夏'},
+    {branch:'未',term:'小暑',calMonth:7,season:'夏'},
+    {branch:'申',term:'立秋',calMonth:8,season:'秋'},
+    {branch:'酉',term:'白露',calMonth:9,season:'秋'},
+    {branch:'戌',term:'寒露',calMonth:10,season:'秋'},
+    {branch:'亥',term:'立冬',calMonth:11,season:'冬'},
+    {branch:'子',term:'大雪',calMonth:12,season:'冬'},
+    {branch:'丑',term:'小寒',calMonth:1,season:'冬'}
+  ];
+  const monthNotesByEl={
+    木:{push:'適合定方向、開新局與整理提案架構，把想法寫成可執行的第一步。',pace:'點子容易變多，先選一件最想做的推進，其他列進待辦清單。',rest:'思緒與行程容易展開，留意筋骨舒展與避免同時開太多線。'},
+    火:{push:'適合對外溝通、提案展示與爭取曝光，把準備好的成果拿出來見光。',pace:'節奏較快、互動頻繁，重要承諾與時程先寫清楚再答應。',rest:'容易用眼過度或情緒升溫，安排午休／降噪時段讓神經回穩。'},
+    土:{push:'適合整理帳務、落實交付與建立合作規則，把成果變成可驗收的進度。',pace:'著重現實條件與分工細節，適合把既有項目收尾與盤點。',rest:'容易承擔過多責任或消化節奏變慢，按時吃飯並守住休息時間。'},
+    金:{push:'適合精簡流程、核對條款與汰除冗餘，讓做事方式更俐落清楚。',pace:'適合做品質把關與規則對齊，溝通時保留客觀與彈性。',rest:'容易對細節過度要求而緊繃，適度放寬標準、留出呼吸空間。'},
+    水:{push:'適合深度研究、累積資源與調整節奏，為下一階段鋪墊底氣。',pace:'適合沉澱與梳理方向，不急著在資訊未齊全時做重大決策。',rest:'容易思慮偏多或作息拉長，提早關機、維持規律睡眠。'}
   };
-  const waves=[['春',3],['夏',6],['秋',9],['冬',12]].map(([season,month])=>{
-    const flow=getBaziFlowMonth(new Date(reportYear,month-1,15));
-    const element=WX_MAP[flow.branch];
-    const [label,plan,review]=seasonalNotes[element];
-    const passed=closing||(reportYear===deliveryYear&&month<deliveryMonth);
-    return section([`${season}季參照｜${month} 月中・${flow.stem}${flow.branch}（地支屬${element}）`,label,passed?review:plan]);
+  const twelveMonths=solarTwelveBranches.map((m,offset)=>{
+    const mStem=TG_ARR[(yinStartIdx+offset)%10];
+    const mGz=mStem+m.branch;
+    const mStar=toTrad(getShishen(riTg,mStem));
+    const mWx=WX_MAP[m.branch]||'';
+    const refYear=m.branch==='丑'?reportYear+1:reportYear;
+    const refDate=new Date(refYear,m.calMonth-1,15);
+    const hasClashWithFocus=branchRoles.some(r=>SIX_CLASH[m.branch]===r.dz);
+    const isFav=favWxSet.has(mWx);
+    const isAvoid=avoidWxSet.has(mWx);
+    const passed=closing||(refYear<deliveryYear)||(refYear===deliveryYear&&m.calMonth<deliveryMonth);
+    let tag='穩健推進月';
+    let adviceText=monthNotesByEl[mWx]?.pace||'依現實條件穩步推進，保留調整彈性。';
+    if(isFav&&!isAvoid&&!hasClashWithFocus){
+      tag='關鍵行動月';
+      adviceText=monthNotesByEl[mWx]?.push||'能量較順，適合安排重要提案、交付或核心目標推進。';
+    }else if(isAvoid||hasClashWithFocus){
+      tag='調整留白月';
+      adviceText=(monthNotesByEl[mWx]?.rest||'節奏宜放慢，先做確認與留白，避免硬撐或衝動決策。')+(hasClashWithFocus?'（留意地支相沖帶來行程或細節變動，提早確認備案）':'');
+    }
+    const label=`${m.branch}月（${m.term}起・約${m.calMonth}月）｜${mGz}・${mStar}・${mWx}行`;
+    const heading=`【${tag}】${tenGodThemeMap[mStar]||tenGodLifeExamples(mStar)}`;
+    const body=passed?`回顧提示：${adviceText}`:adviceText;
+    return section([label,heading,body]);
   });
-  const footer=page=>`<footer class="annual-print-footer"><span>Doris 的八字路口相談室</span><span>${page} / 3</span></footer>`;
+
+  // 年度開運色系、方位與三大避坑提醒
+  const favColorByWx={木:'青綠、墨綠、森林綠',火:'暖橘、磚紅、暖黃',土:'米白、卡其、陶土色',金:'象牙白、淺灰、金屬色',水:'深藍、藏青、藍灰'};
+  const favDirByWx={木:'東方、東南方',火:'南方',土:'中央、東北、西南',金:'西方、西北',水:'北方'};
+  const luckGuideText=[
+    `年度開運色系參考：依喜用五行【${yongshen}】，日常穿搭、工作筆記或桌面配件可優先使用${favWxList.map(wx=>`${favColorByWx[wx]||wx}（${wx}）`).join('、')||'沉穩清爽色系'}；遇到偏耗的五行時，用清爽留白替代堆疊。`,
+    `年度空間與行動方位參考：優先靠近${favWxList.map(wx=>`${favDirByWx[wx]||wx}（${wx}）`).join('、')||'光線充足、動線順暢的空間'}，重點是讓工作區與生活區有清楚界線、光線與空氣流通，不需盲目擺放高價物件。`,
+    `三大避坑提醒：（1）避免同時開太多新線卻沒有驗收標準；（2）涉及金錢、報價與合作範圍先寫明再投入；（3）出現疲勞或溝通卡關時先暫停與補眠，不在情緒高點做重大決定。`
+  ].join(' ');
+
+  const footer=page=>`<footer class="annual-print-footer"><span>Doris 的八字路口相談室</span><span>${page} / 4</span></footer>`;
   return `<div class="annual-print-page">
     <header class="annual-print-hero">
       <p class="annual-print-kicker">Doris 的八字路口相談室　／　年度諮詢</p>
       <h1>${lyYear} 年流年運勢</h1>
-      <p>${name}　｜　${ageLabel}</p>
+      <p>${name}　｜　${ageLabel}　｜　${aiEscape(annualKeyword)}</p>
     </header>
     <section class="annual-print-focus"><p class="annual-print-kicker">這一年的重點</p><h2>${aiEscape(title)}</h2>
       ${reportYear>Number(client.year)?`<dl><div><dt>${reportYear-1}</dt><dd>${aiEscape(priorTheme)}</dd></div><div><dt>${lyYear}</dt><dd>${aiEscape(themeFor(lyStar))}</dd></div></dl>`:''}
@@ -6095,22 +6280,30 @@ function buildAnnualClientReport(){
       ${example?`<p><strong>放到生活裡看　</strong>${aiEscape(example)}</p>`:''}
     </section>
     <section class="annual-print-basis"><h2>這個方向怎麼看出來的</h2><p>${aiEscape(annualBasis)}${aiEscape(luckBasis)}</p></section>
+    <section class="annual-print-basis"><h2>太歲與刑沖破害提醒</h2><p>${aiEscape(taiSuiSummary)}</p></section>
     ${footer(1)}
   </div><div class="annual-print-page">
     <header class="annual-print-running"><span>${name}　／　${lyYear} 年流年運勢</span><span>工作、財務與關係</span></header>
     ${sections.map(section).join('')}
+    <section class="annual-print-card"><p class="annual-print-kicker">年度開運與避坑</p><h2>開運色系、方位與三大避坑提醒</h2><p>${aiEscape(luckGuideText)}</p></section>
     <section class="annual-print-basis"><h2>關係段的判讀依據</h2><p>${aiEscape(relationshipBasis)}</p></section>
     ${footer(2)}
   </div><div class="annual-print-page">
-    <header class="annual-print-running"><span>${name}　／　${lyYear} 年流年運勢</span><span>年度時間節奏</span></header>
-    <section class="annual-print-basis"><h2>${closing?'依四個時間點做年度回顧':'用四個時間點安排年度節奏'}</h2><p>以各季所列月份 15 日為參照。月支按節氣定位，月干按五虎遁由年干起算。主題取該月地支的五行作為觀察提示，實際日期依自己的交付、收款與生活安排決定。</p></section>
-    ${waves.join('')}
+    <header class="annual-print-running"><span>${name}　／　${lyYear} 年流年運勢</span><span>十二節氣流月（一・寅至未月）</span></header>
+    <section class="annual-print-basis"><h2>${closing?'依十二節氣流月做年度回顧':'十二節氣流月行動月曆（上半年度・寅至未月）'}</h2><p>以節氣起算十二流月（寅月立春起至丑月小寒止），月干依五虎遁推算；並標註「關鍵行動月」與「調整留白月」，供安排推進節奏與休息時間參考。</p></section>
+    ${twelveMonths.slice(0,6).join('')}
+    ${footer(3)}
+  </div><div class="annual-print-page">
+    <header class="annual-print-running"><span>${name}　／　${lyYear} 年流年運勢</span><span>十二節氣流月（二・申至丑月）</span></header>
+    <section class="annual-print-basis"><h2>${closing?'下半年度回顧與成果收斂':'十二節氣流月行動月曆（下半年度・申至丑月）'}</h2><p>延續上半年度的節奏觀察，對照下半年各節氣流月的重點與提醒，逐步收斂可延續的成果。</p></section>
+    ${twelveMonths.slice(6,12).join('')}
     <section class="annual-print-checks"><p class="annual-print-kicker">完成後打勾</p><h2>三件可以核對的成果</h2><ul>
       ${checks.map(item=>`<li>${aiEscape(item)}</li>`).join('')}
     </ul></section>
-    ${footer(3)}
+    ${footer(4)}
   </div>`;
 }
+
 const sec7Html = personalCard({
   icon:'💰', title:'你的財運分析', id:'BAZI_029',
   personalSummary:'財運定位：'+reportDecisions.wealth.type+'。'+reportDecisions.wealth.path+'。',
