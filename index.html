@@ -2904,7 +2904,8 @@ for(let y=year-1;y<=year+1;y++){
 all.sort((a,b)=>a.date-b.date);
 const birth=new Date(year,month-1,day);
 const yangStem=['甲','丙','戊','庚','壬'].includes(yearStem);
-const forward=(gender==='1'&&yangStem)||(gender==='0'&&!yangStem);
+const genderCode={男:'1',女:'0'}[gender]||String(gender);
+const forward=(genderCode==='1'&&yangStem)||(genderCode==='0'&&!yangStem);
 const target=forward
   ? all.find(jq=>jq.date>birth)
   : [...all].reverse().find(jq=>jq.date<birth);
@@ -3760,6 +3761,15 @@ select.innerHTML=Array.from({length:end-start+1},(_,index)=>{
 }).join('');
 document.getElementById('annual-view-year').innerHTML=select.innerHTML;
 }
+function birthHourBoundaryNote(client){
+  if(client.hour==null || client.hour==='') return '';
+  const hour=Number(client.hour);
+  const minute=client.minute==null||client.minute===''?null:Number(client.minute);
+  const nearBoundary=minute===null || (hour%2===1?minute<=10:minute>=50);
+  return nearBoundary
+    ? '出生時間接近時辰交界或未記分鐘。若出生紀錄有四捨五入，請先核對實際分鐘與出生地。採用真太陽時的判法應另行校正。'
+    : '';
+}
 
 // ══════════════════════════════════════════════
 // 渲染報告主函式
@@ -3793,7 +3803,7 @@ document.getElementById('info-table').innerHTML=`
 </tr>
 <tr>
   <td class="label">陽曆</td>
-  <td class="value">${client.year}年 ${client.month}月 ${client.day}日　${String(client.hour).padStart(2,'0')}時</td>
+  <td class="value">${client.year}年 ${client.month}月 ${client.day}日　${String(client.hour).padStart(2,'0')}時${client.minute==null||client.minute===''?'':String(client.minute).padStart(2,'0')+'分'}</td>
   <td class="label">農曆</td><td class="value">${formatLunar(lunar)}</td>
 </tr>
 <tr>
@@ -3810,6 +3820,7 @@ document.getElementById('info-table').innerHTML=`
   <td class="value">${bazi['大运']?.['起运日期']||'—'}（${bazi['大运']?.['起运年龄']||''}歲起運）</td>
   <td class="label">身強身弱</td><td class="value" id="info-strength-value">計算中</td>
 </tr>
+${birthHourBoundaryNote(client)?`<tr><td class="label">時柱檢核</td><td class="value" colspan="3">${birthHourBoundaryNote(client)}</td></tr>`:''}
 `;
 
 const cols=[{key:'nian',data:nian},{key:'yue',data:yue},{key:'ri',data:ri},{key:'shi',data:shi}];
@@ -4163,7 +4174,7 @@ const hasDifferentStem = STEM_ARR_FOR_COUNT.some(stem => {
 if(sameBranchCount >= 3 && yueDzWx === riWx && wealthRootCount === 0 && officialRootCount === 0){
   isStrong = true;
   strengthTier = sameBranchCount >= 4 ? 'dominant' : 'extreme';
-  strongLabel = '專旺／從強格';
+  strongLabel = '身極旺';
 }else if(baseStrong && sameBranchCount >= 3 && branchSupportCount >= 1){
   strengthTier = 'extreme';
   strongLabel = '身極旺';
@@ -4225,6 +4236,7 @@ const curDyDz  = curDyGz[1]||'';
 const curDyWx  = WX_MAP[curDyTg]||'';
 const curDyAge = curDy['开始年龄']||'';
 const curDyEnd = curDy['结束年龄']||'';
+const luckYearRange=curDy['开始年份']&&curDy['结束']?`${curDy['开始年份']}～${curDy['结束']} 年`:'';
 
 const TG_ARR = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
 const DZ_ARR = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
@@ -5800,11 +5812,11 @@ const xijiShen = strengthKey==='身強' ? '印星、比劫' : '財星、官星�
 const xiyongShen = strengthKey==='身強' ? '食傷、財星、官星' : '印星、比劫';
 document.getElementById('info-table')?.insertAdjacentHTML('beforeend',`
 <tr>
-  <td class="label">喜用神</td><td class="value">${xiyongShen}</td>
+  <td class="label">喜用神（扶抑法）</td><td class="value">${xiyongShen}</td>
   <td class="label">喜用五行</td><td class="value">${yongshen}</td>
 </tr>
 <tr>
-  <td class="label">忌神</td><td class="value">${xijiShen}</td>
+  <td class="label">忌神（扶抑法）</td><td class="value">${xijiShen}</td>
   <td class="label">忌五行</td><td class="value">${jishenWuxing}</td>
 </tr>
 `);
@@ -5839,7 +5851,7 @@ const integratedStrengthHtml=`
     <p><strong>整合結論：</strong>${strengthAgreement?`兩套算法都指向【${strongLabel}】；解讀時可直接以這個結論安排喜用與承擔節奏。`:`月令優先法是【${strongLabel}】，老師位置法是【${weightedStrength.label}】。因此不把你簡化成單一標籤：月令反映你面對外在制度與任務時的壓力感，位置分法則提醒你原局仍有可調度的根氣。`}</p>
     <p><strong>本網站判讀依據：</strong>月支【${yueDz}${yueDzWx}】${isStrong?'對日主有直接生扶':'對日主直接生扶較少'}，所以以月令與全局氣勢先判為【${strongLabel}】。這套方法提醒你在高壓或高消耗情境中，要先確認自己的資源、節奏與承擔上限。</p>
     <p><strong>老師判讀依據：</strong>同我／生我的位置分累積【${weightedStrength.support} 分】，${weightedStrength.transformations.length?`且${weightedStrength.transformations.map(item=>`${item.name}使${item.label}${item.char}由${item.before}覆寫為${item.after}`).join('；')}。`:''}因此老師法判為【${weightedStrength.label}】。它凸顯的是地支根氣與可被啟動的支持，不是把其他五行反向扣分。</p>
-    <p><strong>喜忌重點：</strong>本網站原判定下，喜用神為【${xiyongShen}】、喜用五行為【${yongshen}】；忌神為【${xijiShen}】、忌五行為【${jishenWuxing}】。這些是安排工作節奏、人際合作與資源選擇的方向，不是吉凶保證。</p>
+    <p><strong>喜忌重點（一般扶抑法）：</strong>喜用神為【${xiyongShen}】、喜用五行為【${yongshen}】；忌神為【${xijiShen}】、忌五行為【${jishenWuxing}】。「身極旺」描述本網站對旺弱程度的判斷。專旺或從強屬另一套成格與取用條件，需另行核對。</p>
     <p><strong>命格特質：</strong>${originalStrengthInsights[0]||`以【${strongLabel}】來看，重點在於先辨識可支持自己的資源，再安排承擔與輸出節奏。`}</p>
     ${originalStrengthInsights.slice(1).map(item=>`<p><strong>結構訊號：</strong>${item}</p>`).join('')}
     <p><strong>生活體感與策略：</strong>當責任、規範或高消耗任務密集時，先補足${supportWxByTarget[riWx]}（知識、方法、師長資源）與${riWx}（同儕、合作、行動節奏）。先建立專業方法與支援者，再承接成果與責任，比短期硬撐更能穩定發揮。</p>
@@ -5950,7 +5962,7 @@ function buildNatalClientReport(){
     <header class="annual-print-hero"><p class="annual-print-kicker">Doris 的八字路口相談室</p><h1>看懂你的個人命盤</h1><p>${name}　｜　個人命盤書面報告</p></header>
     ${card('命盤底色',peers>=3?'有自己的做法，也需要決定的空間':'找出最能發揮的做事條件',workStyle)}
     ${card('生活裡怎麼看','想法太多時，先讓別人看見一版','例如開會時，你已經想到幾種做法，同事還在確認要解決什麼。可以先說你理解的目標，再拿一版小提案一起討論。對方容易跟上，你也能早一點知道問題落在哪裡。')}
-    ${basis(`${pillars}。日干「${riTg}」是這份報告的觀察起點。原局有 ${peers} 個與自主、同儕相關的訊號。網站判為「${strongLabel}」，老師的加權法為「${weightedStrength.label}」${weightedStrength.support} 分，分數取自盤內位置的支持程度。`)}
+    ${basis(`${pillars}。以日干「${riTg}」為觀察起點，比肩 ${peers-jieCaiEntries.length} 處、劫財 ${jieCaiEntries.length} 處。按其他天干與各柱藏干逐處計數，日干本身不計，地支不再重複加計。網站判為「${strongLabel}」，老師位置法為「${weightedStrength.label}」${weightedStrength.support} 分。分數與出現次數採不同計法。${birthHourBoundaryNote(client)}`)}
     ${footer(1)}
   </div><div class="annual-print-page">
     ${header('事業與財務')}
@@ -5991,7 +6003,7 @@ function buildAnnualClientReport(){
     : isRepeat?'偏向整理方法，讓已證明有效的成果可以穩定重做'
     : themeFor(lyStar);
   const annualBasis=`以你的日干「${riTg}」為起點，${lyYear} 年「${lyTg}」在八字裡稱為${lyStar}，這裡解讀為${annualMeaning}。`;
-  const luckBasis=curDyGz?`這段十年背景是${curDyGz}（${curDyShen}）。${tenGodFamily(curDyShen)==='財星'?'因此也把客戶需求、費用和收款納入考量。':'年度安排也要放回這段較長的背景一起看。'}`:'';
+  const luckBasis=curDyGz?`排盤記載 ${bazi['大运']?.['起运年龄']||'—'} 歲起運${bazi['大运']?.['起运日期']?`（${bazi['大运']['起运日期']}）`:''}。${lyYear} 年所在的大運是${curDyGz}（${curDyShen}）${luckYearRange?`，按大運表列為 ${luckYearRange}`:''}。${tenGodFamily(curDyShen)==='財星'?'因此也把客戶需求、費用和收款納入考量。':'年度安排也要放回這段較長的背景一起看。'}`:'';
   const outlook=isTrial?[
     '碰到做法卡住、成果沒有被看見的時候，你可能比平常更想自己出手改一版，或更快把意見說出來。這股想動手的勁，能讓原本只停在腦中的構想變成看得見的東西。麻煩也容易出在同一處：一有新點子就再開一條線，最後每件事都有進度，卻很難看出哪件值得留下。',
     '把這一年的折騰感理解成試出取捨的過程。別人願意花時間採用、再次找你，或願意付費，會比一句「很有意思」更能幫你判斷這條路。若某件事做起來很有成就感，但每次都得投入大量臨時救火，也值得把它記下來。',
@@ -6091,7 +6103,7 @@ function buildAnnualClientReport(){
     ${footer(2)}
   </div><div class="annual-print-page">
     <header class="annual-print-running"><span>${name}　／　${lyYear} 年流年運勢</span><span>年度時間節奏</span></header>
-    <section class="annual-print-basis"><h2>${closing?'依四個時間點做年度回顧':'用四個時間點安排年度節奏'}</h2><p>取各季一個月中作為參照，以排盤的節氣流月與地支五行安排觀察主題。每個時間點用來提醒你檢視哪件事，實際日期依自己的交付、收款與生活安排決定。</p></section>
+    <section class="annual-print-basis"><h2>${closing?'依四個時間點做年度回顧':'用四個時間點安排年度節奏'}</h2><p>以各季所列月份 15 日為參照。月支按節氣定位，月干按五虎遁由年干起算。主題取該月地支的五行作為觀察提示，實際日期依自己的交付、收款與生活安排決定。</p></section>
     ${waves.join('')}
     <section class="annual-print-checks"><p class="annual-print-kicker">完成後打勾</p><h2>三件可以核對的成果</h2><ul>
       ${checks.map(item=>`<li>${aiEscape(item)}</li>`).join('')}
