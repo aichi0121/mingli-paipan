@@ -1850,6 +1850,19 @@ details.kb-section summary::after{display:none;}
 .ms-label{font-size:0.8rem;color:#7a6652;white-space:pre-line;text-align:center;display:block;}
 .fs-item{display:inline-block;font-size:0.7rem;color:#666;margin:0 2px;}
 .canggan-cell span{font-size:0.85rem;}
+#annual-print-report{display:none;}
+@media print{
+  body.annual-print > :not(#annual-print-report){display:none!important;}
+  body.annual-print > #annual-print-report{display:block;padding:3mm;color:#332921;font-size:11pt;line-height:1.6;}
+  #annual-print-report h1{font-size:24pt;margin:6pt 0;}
+  #annual-print-report h2{font-size:15pt;color:#70482e;margin:0 0 8pt;}
+  #annual-print-report .annual-print-kicker{color:#70482e;font-size:10pt;letter-spacing:.08em;}
+  #annual-print-report .annual-print-card{break-inside:avoid;margin:14pt 0;padding:11pt 14pt;border:1px solid #e0d2c3;border-left:3px solid #9c6447;}
+  #annual-print-report .annual-print-card p{margin:6pt 0;}
+  #annual-print-report .annual-print-page + .annual-print-page{break-before:page;}
+  #annual-print-report ol{padding-left:20pt;}
+  #annual-print-report li{margin:6pt 0;}
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/lunar-javascript/lunar.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
@@ -1951,6 +1964,7 @@ details.kb-section summary::after{display:none;}
 <button class="btn btn-ghost" onclick="showScreen('screen-list')">← 返回客戶列表</button>
 <div style="display:flex;gap:8px;">
 <button id="btn-export-pdf" class="btn btn-primary" onclick="exportReportPdf()">🖨 匯出 PDF</button>
+<button id="btn-export-annual" class="btn btn-ghost hidden" onclick="exportAnnualReport()">匯出流年 PDF</button>
 </div>
 </div>
 
@@ -3419,8 +3433,7 @@ const domains=[
   ['財運',data?.wealth],
   ['感情',data?.relationship],
   ['健康',{headline:'日常保養',analysis:'維持規律睡眠、均衡飲食與適量活動。'}],
-  ['年度',{headline:`${annual.year} 年｜${annual.conclusion}`,action:annual.action}],
-  ['空間',data?.fengShui]
+  ['年度',{headline:`${annual.year} 年｜${annual.conclusion}`,action:annual.action}]
 ];
 return domains.map(([label,item])=>{
   if(!item || (!item.headline && !item.analysis && !item.action)) return '';
@@ -3436,6 +3449,10 @@ const quick=document.getElementById('ai-quick-report');
 if(full){
   full.innerHTML=`<div class="ai-report-heading">全盤情境化串聯</div>${keywordHtml?`<div class="ai-keyword-grid">${keywordHtml}</div>`:''}<div class="ai-analysis-item"><h4>命盤計算摘要</h4><p>${aiEscape(calculatedSummary)}</p></div><div class="ai-analysis-item"><h4>Gemini 情境解讀</h4><p>${aiEscape(data.summary)}</p></div>${domainHtml?`<div class="ai-analysis-grid">${domainHtml}</div>`:''}${data.teacherFriendlyScript?`<div class="ai-analysis-item"><h4>諮詢講稿</h4><p>${aiEscape(data.teacherFriendlyScript)}</p></div>`:''}<div class="ai-report-note">統計與計算摘要由本機排盤固定產生；Gemini 只負責串聯解讀，不會改寫統計數字。老師原始觀點仍以本頁知識庫為準。${model?` 模型：${aiEscape(model)}`:''}</div><button type="button" class="btn-secondary" onclick="regenerateAiReport()">重新生成 Gemini 全盤報告</button><p class="ai-report-note">適用於流年切換、命盤資料更新，或想取得新的情境解讀；流月與流日每天會自動更新第⑫章，不需要重跑全盤。</p>`;
   full.classList.remove('ai-report-loading');
+  const walker=document.createTreeWalker(full,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    walker.currentNode.nodeValue=walker.currentNode.nodeValue.replaceAll('今年',`${tags.timing.annual.year} 年`);
+  }
   renderChapterSummariesIntoReport(data.chapterSummaries);
 }
 if(quick){
@@ -3544,6 +3561,23 @@ try{
     if(exportBtn) exportBtn.disabled=false;
   }
 }
+}
+let annualPrintHtml='';
+function exportAnnualReport(){
+  if(!canViewTeacherReport() || !annualPrintHtml) return;
+  const report=document.createElement('article');
+  report.id='annual-print-report';
+  report.innerHTML=annualPrintHtml;
+  const title=document.title;
+  document.title=`${currentReportClient?.name||'客戶'}-${selectedReportYear}年流年運勢報告`;
+  document.body.append(report);
+  document.body.classList.add('annual-print');
+  try{window.print();}
+  finally{
+    document.body.classList.remove('annual-print');
+    report.remove();
+    document.title=title;
+  }
 }
 function exportReportPdf(){
 if(aiReportPending && !confirm('情境化分析仍在生成中。要先匯出目前的本機精算版本嗎？')) return;
@@ -3681,6 +3715,8 @@ select.innerHTML=Array.from({length:end-start+1},(_,index)=>{
 // 渲染報告主函式
 // ══════════════════════════════════════════════
 function renderReport(client){
+annualPrintHtml='';
+document.getElementById('btn-export-annual').classList.add('hidden');
 const renderId=++reportRenderId;
 ++aiReportRequestId;
 aiReportPending=false;
@@ -5438,7 +5474,7 @@ function bestFengshuiIntersections(overlap){
       const [direction, theme = ''] = row.split('：');
       const countMatch = theme.match(/(\d+)項重複/);
       const count = countMatch ? Number(countMatch[1]) : (theme.match(/、/g) || []).length + 1;
-      const annualBonus = annualGood.has(direction.replace(/方$/, '')) ? 2 : 0;
+      const annualBonus = reportYear===2026 && annualGood.has(direction.replace(/方$/, '')) ? 2 : 0;
       return {
         direction,
         themes: cleanDirectionTheme(theme),
@@ -5470,7 +5506,9 @@ function fengshuiIntegratedHtml(){
         preciseItems.length ? `精準擺件先抓：${preciseItems.join('、')}。擺件少量、乾淨、方便維護，比堆滿更有效。` : '',
         `求財或招財水缸，仍優先回到徐玉蘭老師的${riWx}命財位【${xuFs.wealth || '請依五行命主表確認'}】；若要疊加${reportYear}流年，須再核對該年的飛星位置。`,
         '擺放規則用湯鎮瑋老師：財位要乾淨、明亮、不受壓，擺件控制在 3～5 樣內；不把招財物一次堆滿。',
-        '水缸只優先放財位或可動水的流年吉位；正南五黃、西北二黑、正西三碧、西南七赤今年先安靜，不放大型動水。'
+        reportYear===2026
+          ? '水缸只優先放財位或可動水的流年吉位；2026 年的正南五黃、西北二黑、正西三碧、西南七赤先安靜，不放大型動水。'
+          : ''
       ])}
     </div>
   `;
@@ -5563,10 +5601,10 @@ const waterPlacementHtml = `
     <summary>徐玉蘭老師軟裝交集整理</summary>
     ${xuCombinedRemedyHtml()}
   </details>
-  <details class="teacher-accordion">
-    <summary>${reportYear} 紫白飛星九宮格</summary>
+  ${reportYear===2026?`<details class="teacher-accordion">
+    <summary>2026 紫白飛星九宮格</summary>
     ${zibai2026Html()}
-  </details>
+  </details>`:''}
 `;
 
 // ── 個人化卡片 ──
@@ -5803,25 +5841,79 @@ for(const {label,dz} of [...pillarList,{label:'大運',dz:curDyDz}]){
 function annualPlan(star){
   if(star==='傷官') return ['把新做法推出去，測試外界反應','選一項作品或提案試行，依回饋決定保留或調整的部分。'];
   if(star==='食神') return ['把有效的做法整理成可持續交付的成果','選一項已驗證的作品或服務，寫下流程與驗收標準，再完成一次交付。'];
+  if(star==='正財') return ['把重心轉向穩定收入與收款秩序','盤點固定客戶、成本和收款節點，再決定下年度的承接量。'];
   return [tenGodLifeExamples(star),'選一項與年度主題相符的目標，先訂出可驗收的小成果。'];
 }
 const [annualConclusion,annualAction]=annualPlan(lyStar);
 const annualEvidence=`日主${riTg}遇流年天干${lyTg}為${lyStar}，流年地支${lyDz}屬${WX_MAP[lyDz]}。所選年份的大運為${curDyGz||'未列入排盤'}${curDyShen}。${annualInteractions.length?annualInteractions.join('、')+'。':''}`;
-const annualComparison=[2026,2027].includes(reportYear) ? [2026,2027].map(year=>{
+function annualComparisonFor(years){
+return years.map(year=>{
   const stem=TG_ARR[(year-4)%10];
   const star=toTrad(getShishen(riTg,stem));
   return `${year} ${stem}${DZ_ARR[(year-4)%12]}（${star}）｜${annualPlan(star)[0]}`;
-}) : [];
+});
+}
 const ageLabel=annualAge<0?'出生前':`虛歲 ${annualAge+1} 歲／實歲 ${Math.max(0,annualAge-1)}～${annualAge} 歲（依生日）`;
-const sec6Html=`<div class="report-block"><h4>${lyYear} 年流年【${lyGz}】</h4>
+function annualChapterHtml(years){
+const comparison=annualComparisonFor(years);
+return `<div class="report-block"><h4>${lyYear} 年流年【${lyGz}】</h4>
 <p><strong>年度結論：</strong>${aiEscape(annualConclusion)}。</p>
 <p><strong>命盤依據：</strong>${aiEscape(annualEvidence)}</p>
 <p><strong>具體行動：</strong>${aiEscape(annualAction)}</p>
-${annualComparison.length?`<h4>2026 與 2027 的差別</h4>${annualComparison.map(line=>`<p>${aiEscape(line)}</p>`).join('')}`:''}
+${comparison.length?`<h4>${years.join(' 與 ')} 的差別</h4>${comparison.map(line=>`<p>${aiEscape(line)}</p>`).join('')}`:''}
 <p>${ageLabel}</p></div>`;
+}
+const sec6Html=annualChapterHtml(reportYear>Number(client.year)?[reportYear-1,reportYear]:[]);
 
 // ⑦ 財運
 const reportDecisions=plainDecisionProfiles();
+function buildAnnualClientReport(){
+  const family=tenGodFamily(lyStar);
+  const workScenario={
+    食傷:'手上已有作品、提案或方法時，可用一個小範圍的實際交付，觀察對方願不願意採用、回購或推薦。',
+    財星:'遇到續約、新客戶或新任務時，可先比較它們能否帶來穩定成果，以及各自需要多少時間。',
+    官星:'遇到新職責、審核或交付要求時，先弄清楚由誰決策、如何驗收，以及手上有哪些資源。',
+    印:'若卡在流程、知識或支援不足，可先補足一項最影響交付的能力，並用實作確認改善。',
+    比劫:'團隊有不同主張時，可先把各自可以決定的範圍說清楚，再選一件事共同試行。'
+  }[family]||'遇到新的工作選項時，先確認它能否產生可驗收的成果。';
+  const financeScenario=tenGodFamily(curDyShen)==='財星'||family==='財星'
+    ? '遇到邀約、加單或合作時，把實際收到的款項、交付成本和事後維護一起計入，再評估是否值得擴大。'
+    : '投入設備、學習或合作前，先估算支出和工時，確認即使回收慢於預期，原有承諾仍能如期完成。';
+  const financeAction=family==='食傷'
+    ? '試案前寫明報價、修改次數和收款節點。試案後核對成交與實際工時，再決定續做、調價或暫停。'
+    : '用一張表記下固定收入、必要支出和待收款。確認現有空間後再做新增承諾。';
+  const relationshipScenario=family==='食傷'
+    ? '忙著推出成果時，伴侶或合作對象可能只看到你的決定，還沒聽到你對時間、分工與支援的期待。'
+    : '工作安排、金錢或家庭責任有調整時，可以先討論各自最在意的條件，再決定如何分工。';
+  const parts=[
+    ['事業與工作',`流年${lyGz}的天干為${lyStar}。原局有 ${shiShangEntries.length} 個食傷、${guanEntries.length} 個官星訊號，工作解讀以「${reportDecisions.career.type}」作為討論方向。`,workScenario,annualAction],
+    ['財務與合作',`原局有 ${caiEntries.length} 個財星訊號。所選年份的大運主題為${curDyShen||'排盤區間外'}，年度主題為${lyStar}。`,financeScenario,financeAction],
+    ['感情與人際',`原局日支為${riDz}，關係解讀偏向「${reportDecisions.relationship.type}」。年度以${lyStar}的主題檢視它如何影響時間和分工。`,relationshipScenario,'找一個具體安排，說明你可以承擔什麼、需要什麼支援，並約好何時一起確認。'],
+    ['生活節奏',`把${lyStar}對應的年度主題落到實際行程，並檢查手上的工作與生活承諾。`,'新增任務前先確認時間是否足夠。若交付與休息長期互相擠壓，先縮小承接範圍。','保留固定睡眠、用餐與活動時段，每次檢視進度也一起檢查工時。']
+  ];
+  const card=([title,basis,scenario,action])=>`<section class="annual-print-card"><h2>${aiEscape(title)}</h2>
+    <p><strong>判讀依據　</strong>${aiEscape(basis)}</p>
+    <p><strong>可能情境　</strong>${aiEscape(scenario)}</p>
+    <p><strong>建議行動　</strong>${aiEscape(action)}</p></section>`;
+  return `<div class="annual-print-page">
+    <p class="annual-print-kicker">Doris 的八字路口相談室</p>
+    <h1>${lyYear} 年流年運勢報告</h1>
+    <p>${aiEscape(client.name||'客戶')} ｜ ${ageLabel}</p>
+    <section class="annual-print-card"><h2>年度摘要｜${lyGz}</h2>
+      <p>${aiEscape(annualConclusion)}。</p><p>${aiEscape(annualEvidence)}</p>
+      ${reportYear>Number(client.year)?`<h2>與前一年對照</h2>${annualComparisonFor([reportYear-1,reportYear]).map(line=>`<p>${aiEscape(line)}</p>`).join('')}`:''}
+    </section>
+    ${parts.slice(0,2).map(card).join('')}
+  </div><div class="annual-print-page">
+    <p class="annual-print-kicker">${lyYear} 年流年運勢報告</p>
+    ${parts.slice(2).map(card).join('')}
+    <section class="annual-print-card"><h2>三項年度優先事項</h2><ol>
+      <li>${aiEscape(annualAction)}</li>
+      <li>${aiEscape(financeAction)}</li>
+      <li>定期回顧交付、合作與休息安排，優先調整最影響生活的一項。</li>
+    </ol></section>
+  </div>`;
+}
 const sec7Html = personalCard({
   icon:'💰', title:'你的財運分析', id:'BAZI_029',
   personalSummary:'財運定位：'+reportDecisions.wealth.type+'。'+reportDecisions.wealth.path+'。',
@@ -6258,7 +6350,8 @@ const rawChapters=[
   ['③','合化與刑沖牽動',secComboHtml],
   ['④','命盤格局與喜用神',sec4WithWeightedHtml],
   ['⑤','當前大運',sec5Html],
-  ['⑥',`${lyYear}流年影響`,sec6Html],
+  // 年度對照只供閱讀與匯出。保留原始章節輸入，避免畫面改動使既有 AI 紀錄失效。
+  ['⑥',`${lyYear}流年影響`,annualChapterHtml([2026,2027].includes(reportYear)?[2026,2027]:[])],
   ['⑦','財運模式與防禦提醒',sec7Html],
   ['⑧','事業與職涯定位',sec8Html],
   ['⑨','感情與婚姻模式',sec9Html],
@@ -6430,6 +6523,8 @@ document.getElementById('tab-full').innerHTML  = canViewTeacherReport() ? fullHt
 document.getElementById('tab-quick').innerHTML = quickHtml.replaceAll('今年',lyYear+' 年');
 refreshChapterNav();
 if(canViewTeacherReport()){
+  annualPrintHtml=buildAnnualClientReport();
+  document.getElementById('btn-export-annual').classList.remove('hidden');
   fullBtn?.classList.remove('hidden');
 }else{
   fullBtn?.classList.add('hidden');
