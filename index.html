@@ -2054,7 +2054,13 @@ details.kb-section summary::after{display:none;}
 
 <!-- 大運流年 -->
 <div class="card">
-<div class="section-title">大運 / 流年</div>
+<div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+  <span>大運 / 流年</span>
+  <label class="no-print" style="font-family:'Noto Sans TC',sans-serif;font-size:.86rem;font-weight:500;color:#7A6652;display:flex;align-items:center;gap:8px;">
+    查看流年
+    <select id="report-year-select" onchange="changeReportYear(this.value)" style="border:1px solid #D4B896;border-radius:7px;background:#FFF;padding:7px 30px 7px 10px;color:#4A3728;"></select>
+  </label>
+</div>
 <div class="dayun-wrap">
 <table class="dayun-table" id="dayun-table"></table>
 </div>
@@ -2116,6 +2122,7 @@ details.kb-section summary::after{display:none;}
 // 常數
 // ══════════════════════════════════════════════
 const CURRENT_YEAR = new Date().getFullYear();
+let selectedReportYear = CURRENT_YEAR;
 const LS_KEY = 'doris_clients';
 const GEMINI_API_ROUTE = window.DORIS_GEMINI_API_ROUTE || localStorage.getItem('doris_gemini_api_route') || 'https://mingli-paipan.vercel.app/api/gemini-polish';
 // 可在部署設定 window.DORIS_LINE_OFFICIAL_URL，或在瀏覽器設定 doris_line_official_url。
@@ -3257,11 +3264,20 @@ return output;
 
 async function callGeminiRoute(payload){
 if(!GEMINI_API_ROUTE) throw new Error('尚未設定後端 Gemini API Route。');
-const res=await fetch(GEMINI_API_ROUTE,{
-  method:'POST',
-  headers:{'Content-Type':'application/json'},
-  body:JSON.stringify(payload)
-});
+const controller=new AbortController();
+const timeoutId=setTimeout(()=>controller.abort(),45000);
+let res;
+try{
+  res=await fetch(GEMINI_API_ROUTE,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload),
+    signal:controller.signal
+  });
+}catch(error){
+  if(error?.name==='AbortError') throw new Error('Gemini 生成超過 45 秒，已停止等待；可稍後重新生成。');
+  throw error;
+}finally{clearTimeout(timeoutId);}
 let data=null;
 try{ data=await res.json(); }catch(_){ data=null; }
 if(!res.ok || !data?.ok){
@@ -3452,6 +3468,7 @@ console.warn('AI report generation unavailable:',message);
 function retryAiReport(){
 if(!lastAiReportTags || aiReportPending) return;
 try{localStorage.removeItem(aiReportCacheKey(lastAiReportTags));}catch(_){}
+try{localStorage.removeItem(durableAiReportCacheKey(lastAiReportTags));}catch(_){}
 ['ai-full-report'].forEach(id=>{
   const el=document.getElementById(id);
   if(!el) return;
@@ -3464,6 +3481,7 @@ function regenerateAiReport(){
   if(!lastAiReportTags || aiReportPending) return;
   if(!confirm('要重新生成 Gemini 全盤報告嗎？這會覆蓋目前儲存的全盤情境解讀。')) return;
   try{localStorage.removeItem(aiReportCacheKey(lastAiReportTags));}catch(_){}
+  try{localStorage.removeItem(durableAiReportCacheKey(lastAiReportTags));}catch(_){}
   const el=document.getElementById('ai-full-report');
   if(el) el.innerHTML='<div class="ai-report-heading">全盤情境化串聯</div><div class="kb-loading">正在重新比對命盤結構與流年交集⋯</div>';
   void enhanceReportWithGemini(lastAiReportTags);
@@ -3481,6 +3499,10 @@ for(let i=0;i<source.length;i++){
 }
 return `doris_ai_report_${(hash>>>0).toString(36)}`;
 }
+function durableAiReportCacheKey(tags){
+// 與 UI／提示詞版本解耦，但仍會在命盤、大運或流年資料真正改變時換鍵。
+return aiReportCacheKey(tags,'stable-chart-and-timing-v1').replace('doris_ai_report_','doris_ai_report_saved_');
+}
 async function enhanceReportWithGemini(tags){
 lastAiReportTags=tags;
 const requestId=++aiReportRequestId;
@@ -3491,6 +3513,10 @@ try{
   const cacheKey=aiReportCacheKey(tags);
   let cached=null;
   try{cached=JSON.parse(localStorage.getItem(cacheKey)||'null');}catch(_){localStorage.removeItem(cacheKey);}
+  if(!cached){
+    const durableKey=durableAiReportCacheKey(tags);
+    try{cached=JSON.parse(localStorage.getItem(durableKey)||'null');}catch(_){localStorage.removeItem(durableKey);}
+  }
   const completedCache=completeAiReportData(cached?.data,tags);
   if(isValidAiReport(completedCache)){
     renderAiReport(completedCache,tags,cached.model||'');
@@ -3502,7 +3528,9 @@ try{
   const data=completeAiReportData(parsed,tags);
   if(!isValidAiReport(data)) throw new Error('API 未回傳完整的報告 JSON。');
   renderAiReport(data,tags,result.model||'');
-  localStorage.setItem(cacheKey,JSON.stringify({data,model:result.model||'',savedAt:Date.now()}));
+  const saved={data,model:result.model||'',savedAt:Date.now()};
+  localStorage.setItem(cacheKey,JSON.stringify(saved));
+  localStorage.setItem(durableAiReportCacheKey(tags),JSON.stringify(saved));
 }catch(error){
   if(requestId===aiReportRequestId){
     console.warn('AI report enhancement failed:',error);
@@ -3630,11 +3658,28 @@ renderReport(client);
 showScreen('screen-report');
 void restoreGeminiChat(client);
 }
+function changeReportYear(value){
+const year=Number(value);
+if(!Number.isInteger(year)||year<1900||year>2200||year===selectedReportYear) return;
+selectedReportYear=year;
+if(currentReportClient) renderReport(currentReportClient);
+}
+function populateReportYearSelect(){
+const select=document.getElementById('report-year-select');
+if(!select) return;
+const start=CURRENT_YEAR-2;
+const end=CURRENT_YEAR+10;
+select.innerHTML=Array.from({length:end-start+1},(_,index)=>{
+  const year=start+index;
+  return `<option value="${year}"${year===selectedReportYear?' selected':''}>${year}${year===CURRENT_YEAR?'（今年）':''}</option>`;
+}).join('');
+}
 
 // ══════════════════════════════════════════════
 // 渲染報告主函式
 // ══════════════════════════════════════════════
 function renderReport(client){
+populateReportYearSelect();
 const bazi=client.baziData;
 const nian=bazi['年柱']||{};
 const yue=bazi['月柱']||{};
@@ -3703,7 +3748,7 @@ if(fsEl) fsEl.innerHTML=cgKeys.map(k=>cgRaw[k]?.['十神']||'').filter(Boolean).
 const qiyun=bazi['大运']?.['起运日期']?'起運：'+bazi['大运']['起运日期']+'（'+bazi['大运']['起运年龄']+'歲起運）':'—';
 document.getElementById('qiyun-cell').textContent=qiyun;
 
-renderDayun(bazi);
+renderDayun(bazi,selectedReportYear);
 renderAnalysisAsync(client, bazi).catch(error=>{
   console.error('Report render failed:', error);
   renderReportFailure(error);
@@ -3713,7 +3758,7 @@ renderAnalysisAsync(client, bazi).catch(error=>{
 // ══════════════════════════════════════════════
 // 大運流年
 // ══════════════════════════════════════════════
-function renderDayun(bazi){
+function renderDayun(bazi,reportYear=CURRENT_YEAR){
 const dayunList=bazi['大运']?.['大运']||[];
 const table=document.getElementById('dayun-table');
 if(!dayunList.length){
@@ -3733,11 +3778,11 @@ const gz=dy['干支']||'';
 const shen=toTrad(dy['天干十神']||'');
 const tg=gz[0]||'';
 const tgC=WX_COLOR[WX_MAP[tg]]||'#4A3728';
-const isCurrent=startYear&&parseInt(startYear)<=CURRENT_YEAR&&CURRENT_YEAR<=parseInt(endYear);
+const isCurrent=startYear&&parseInt(startYear)<=reportYear&&reportYear<=parseInt(endYear);
 const cls=isCurrent?'hl-col':'';
 ageRow.push(`<td class="${cls}">${startAge}～${endAge}</td>`);
 yearRow.push(`<td class="${cls}">${startYear}<br>～<br>${endYear}</td>`);
-gzRow.push(`<td class="${cls}"><span class="gz-big" style="color:${tgC}">${gz}</span>${isCurrent?'<br><span style="font-size:10px;color:#C8622A">▶ 當前</span>':''}</td>`);
+gzRow.push(`<td class="${cls}"><span class="gz-big" style="color:${tgC}">${gz}</span>${isCurrent?`<br><span style="font-size:10px;color:#C8622A">▶ ${reportYear===CURRENT_YEAR?'當前':'所選年份'}</span>`:''}</td>`);
 shenRow.push(`<td class="${cls}">${shen}</td>`);
 });
 table.innerHTML=`<tr>${ageRow.join('')}</tr><tr>${yearRow.join('')}</tr><tr>${gzRow.join('')}</tr><tr>${shenRow.join('')}</tr>`;
@@ -3751,15 +3796,15 @@ const tg=gz[0]||'';
 const tgC=WX_COLOR[WX_MAP[tg]]||'#4A3728';
 const startYear=dy['开始年份']||'';
 const endYear=dy['结束']||'9999';
-const isCur=startYear&&parseInt(startYear)<=CURRENT_YEAR&&CURRENT_YEAR<=parseInt(endYear);
+const isCur=startYear&&parseInt(startYear)<=reportYear&&reportYear<=parseInt(endYear);
 const curCls=isCur?'dayun-row-cur':'';
 ageCells.push(`<td class="${curCls}">${startAge}～${endAge}</td>`);
-dyCells.push(`<td class="${curCls}"><span style="color:${tgC};font-weight:700;font-size:1.05rem;">${gz[0]||''}</span><br><span style="color:${tgC};font-weight:700;font-size:1.05rem;">${gz[1]||''}</span>${isCur?'<br><span style="font-size:9px;color:#C8622A;">▶當前</span>':''}</td>`);
+dyCells.push(`<td class="${curCls}"><span style="color:${tgC};font-weight:700;font-size:1.05rem;">${gz[0]||''}</span><br><span style="color:${tgC};font-weight:700;font-size:1.05rem;">${gz[1]||''}</span>${isCur?`<br><span style="font-size:9px;color:#C8622A;">▶${reportYear===CURRENT_YEAR?'當前':'所選'}</span>`:''}</td>`);
 });
 const rowTable=document.getElementById('dayun-row-table');
 if(rowTable) rowTable.innerHTML=`<tr>${ageCells.join('')}<td class="dayun-row-label">歲</td></tr><tr>${dyCells.join('')}<td class="dayun-row-label">大運</td></tr>`;
 
-let curIdx=dayunList.findIndex(dy=>dy['开始年份']&&parseInt(dy['开始年份'])<=CURRENT_YEAR&&CURRENT_YEAR<=parseInt(dy['结束']||9999));
+let curIdx=dayunList.findIndex(dy=>dy['开始年份']&&parseInt(dy['开始年份'])<=reportYear&&reportYear<=parseInt(dy['结束']||9999));
 if(curIdx<0) curIdx=0;
 const curDy=dayunList[curIdx];
 const dyStart=parseInt(curDy['开始年份']);
@@ -3776,11 +3821,11 @@ for(let y=dyStart;y<=dyEnd;y++){
 const{gz,tg}=getGZ(y);
 const age=y-birthYear+1;
 const tgC=WX_COLOR[WX_MAP[tg]]||'#4A3728';
-const isCur=y===CURRENT_YEAR;
+const isCur=y===reportYear;
 const cls=isCur?'hl-col':'';
 lyAgeRow.push(`<td class="${cls}">${age}</td>`);
 lyYearRow.push(`<td class="${cls}">${y}</td>`);
-lyGzRow.push(`<td class="${cls}"><span style="color:${tgC};font-weight:${isCur?'700':'400'}">${gz}</span>${isCur?'<br><span style="font-size:10px;color:#C8622A">▶今年</span>':''}</td>`);
+lyGzRow.push(`<td class="${cls}"><span style="color:${tgC};font-weight:${isCur?'700':'400'}">${gz}</span>${isCur?`<br><span style="font-size:10px;color:#C8622A">▶${reportYear===CURRENT_YEAR?'今年':'所選'}</span>`:''}</td>`);
 }
 const old=document.getElementById('liunian-table-wrap');
 if(old) old.remove();
@@ -3790,7 +3835,7 @@ lnDiv.id='liunian-table-wrap';
 lnDiv.style.cssText='margin-top:20px;overflow-x:auto;';
 lnDiv.innerHTML=`
 <div style="font-size:0.8rem;font-weight:700;color:#8B6914;margin-bottom:8px;">
-  當前大運（${curDy['干支']} ${toTrad(curDy['天干十神']||'')}）· 流年
+  ${reportYear} 所在大運（${curDy['干支']} ${toTrad(curDy['天干十神']||'')}）· 流年
 </div>
 <table class="dayun-table">
   <tr>${lyAgeRow.join('')}</tr>
@@ -3944,6 +3989,7 @@ if(quick) quick.innerHTML=html;
 }
 
 async function renderAnalysisAsync(client, bazi){
+const reportYear=selectedReportYear;
 document.getElementById('tab-full').innerHTML='<div class="kb-loading">🔮 正在為你分析命盤⋯</div>';
 document.getElementById('tab-quick').innerHTML='<div class="kb-loading">🔮 正在為你分析命盤⋯</div>';
 
@@ -4067,8 +4113,8 @@ const weightedStrength=calculateWeightedStrength();
 const dayunList = bazi['大运']?.['大运']||[];
 const curDy = dayunList.find(dy=>
   dy['开始年份']&&
-  parseInt(dy['开始年份'])<=CURRENT_YEAR&&
-  CURRENT_YEAR<=parseInt(dy['结束']||9999)
+  parseInt(dy['开始年份'])<=reportYear&&
+  reportYear<=parseInt(dy['结束']||9999)
 )||dayunList[0]||{};
 const curDyGz  = curDy['干支']||'';
 const curDyShen= toTrad(curDy['天干十神']||'');
@@ -4080,12 +4126,12 @@ const curDyEnd = curDy['结束年龄']||'';
 
 const TG_ARR = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
 const DZ_ARR = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
-const lyTg   = TG_ARR[(CURRENT_YEAR-4)%10];
-const lyDz   = DZ_ARR[(CURRENT_YEAR-4)%12];
+const lyTg   = TG_ARR[(reportYear-4)%10];
+const lyDz   = DZ_ARR[(reportYear-4)%12];
 const lyGz   = lyTg+lyDz;
 const lyWx   = WX_MAP[lyTg]||'';
 const lyStar = toTrad(getShishen(riTg, lyTg));
-const lyYear = String(CURRENT_YEAR);
+const lyYear = String(reportYear);
 
 const caiStar   = getCaiStar(riWx);
 const guanStar  = getGuanStar(riWx);
@@ -5200,7 +5246,7 @@ const healthInsights = qSmartMany(kbNew, [
   {subItems:['健康高風險時期','家人健康與家庭風險'], query_keys:[{ten_god:lyFamily},{element:riWx},{scope:'general'}], limit:1},
 ], 5);
 const fengshuiInsights = qSmartMany(kbNew, [
-  {subItems:['今年流年風水（2026丙午年）','住宅風水（各空間）'], query_keys:[{year:CURRENT_YEAR, stem:lyTg},{variant:riWx},{scope:'general'}], limit:2},
+  {subItems:[`今年流年風水（${lyYear}${lyGz}年）`,'住宅風水（各空間）'], query_keys:[{year:reportYear, stem:lyTg},{variant:riWx},{scope:'general'}], limit:2},
   {subItems:['喜用方位','喜用顏色','財位佈局','健康位佈局','事業位佈局'], query_keys:[{variant:riWx},{element:riWx},{strength:strengthKey},{scope:'general'}], limit:4},
 ], 6);
 const XU_FS_LAYOUT = {
@@ -5267,7 +5313,7 @@ const XU_FS_REMEDIES = {
 };
 const xuRemedies = XU_FS_REMEDIES[riWx] || {};
 const XU_WATER_COMMON = '長方形約60x30x30公分，或圓形直徑約40公分；不加蓋、不打燈，水量8～9分滿。水要乾淨流動，可用馬達、濾水器或定期換水；小空間可先用裝水玻璃杯，每天換水。';
-const XU_YEAR_WATER_NOTE = `${CURRENT_YEAR}年若搭配紫白飛星：一白在中宮、六白在正北，可評估小型動水；七赤在西南屬化洩情境，若使用活水要小而安靜；二黑在西北、五黃在正南，以安靜化煞為主，不放大型動水。`;
+const XU_YEAR_WATER_NOTE = `${reportYear}年若搭配紫白飛星，仍須依該年九宮飛星另行核對；動水與化煞位置不可沿用其他年份。`;
 const ZIBAI_2026 = [
   {direction:'正東', star:'八白左輔星', theme:'旺財、權力、置業', action:'可保持明亮整潔，放存摺、地契、保險櫃、黃土色系物件或鹽燈。', tone:'tone-wealth'},
   {direction:'中宮', star:'一白貪狼星', theme:'人緣、流動、名氣', action:'全屋中心保持通透，不堆雜物；若要用水意象，以小型、乾淨、可維護為主。', tone:'tone-love'},
@@ -5414,7 +5460,7 @@ function fengshuiIntegratedHtml(){
       ${compactList([
         `最佳交集方位：${intersectionText}。先處理這 1～2 個位置，不要把所有方位一次擺滿。`,
         preciseItems.length ? `精準擺件先抓：${preciseItems.join('、')}。擺件少量、乾淨、方便維護，比堆滿更有效。` : '',
-        `求財或招財水缸，仍優先回到徐玉蘭老師的${riWx}命財位【${xuFs.wealth || '請依五行命主表確認'}】；若要疊加${CURRENT_YEAR}流年，再看正東、正北是否剛好落在你家可用位置。`,
+        `求財或招財水缸，仍優先回到徐玉蘭老師的${riWx}命財位【${xuFs.wealth || '請依五行命主表確認'}】；若要疊加${reportYear}流年，須再核對該年的飛星位置。`,
         '擺放規則用湯鎮瑋老師：財位要乾淨、明亮、不受壓，擺件控制在 3～5 樣內；不把招財物一次堆滿。',
         '水缸只優先放財位或可動水的流年吉位；正南五黃、西北二黑、正西三碧、西南七赤今年先安靜，不放大型動水。'
       ])}
@@ -5426,7 +5472,7 @@ function zibai2026Html(){
   const map = Object.fromEntries(ZIBAI_2026.map(item => [item.direction, item]));
   return `
     <div class="summary-panel">
-      <div class="summary-panel-title">${CURRENT_YEAR}紫白飛星九宮格</div>
+      <div class="summary-panel-title">${reportYear}紫白飛星九宮格</div>
       <div class="zibai-grid">
         ${order.map(direction => {
           const item = map[direction];
@@ -5449,13 +5495,13 @@ function fengshuiEvidenceHtml(){
       <div class="teacher-source"><strong>徐玉蘭老師（${riWx}命軟裝表）</strong>
         ${compactList([
           `${riWx}命財位：${xuFs.wealth || '需查表'}；水缸材質：${XU_WATER_TANK[riWx] || '需查表'}`,
-          `${CURRENT_YEAR}紫白飛星：正東八白旺財、正北六白偏財貴人、東北四綠文昌、東南九紫喜慶；正南五黃、西北二黑宜靜。`
+          `${reportYear}紫白飛星須按當年飛星盤核對，不沿用固定方位。`
         ])}
       </div>
       <div class="teacher-source"><strong>湯鎮瑋老師（通用財位規則）</strong>
         ${compactList([
           '明財位在大門斜對角45度，忌見空、壓樑、對廁所；財位需乾淨整潔，擺設不超過3～5樣。',
-          `${CURRENT_YEAR}年主要財位看正東八白，偏財／貴人可看正北六白。`
+          `${reportYear}年的流年財位與貴人位須依當年飛星盤確認。`
         ])}
       </div>
       <div class="teacher-source"><strong>尹森老師（通用財位／桃花位規則，非土命專屬）</strong>
@@ -5471,7 +5517,7 @@ function fengshuiEvidenceHtml(){
 const waterTankInsights = qSmartMany(kbNew, [
   {subItems:'水缸佈置說明', query_keys:{element:riWx}, limit:1},
   {subItems:'水缸佈置說明', query_keys:{scope:'general'}, limit:1},
-  {subItems:'水缸佈置說明', query_keys:{year:CURRENT_YEAR}, limit:1},
+  {subItems:'水缸佈置說明', query_keys:{year:reportYear}, limit:1},
 ], 3);
 function xuRemedyDetail(label, direction, remedy, toneClass = ''){
   if(!direction || !remedy) return '';
@@ -5510,7 +5556,7 @@ const waterPlacementHtml = `
     ${xuCombinedRemedyHtml()}
   </details>
   <details class="teacher-accordion">
-    <summary>${CURRENT_YEAR} 紫白飛星九宮格</summary>
+    <summary>${reportYear} 紫白飛星九宮格</summary>
     ${zibai2026Html()}
   </details>
 `;
@@ -5724,8 +5770,8 @@ const sec4WithWeightedHtml=integratedStrengthHtml+sec4Html+weightedStrengthHtml;
 // ⑤ 當前大運
 const dyRelation = getRelation(riWx, curDyWx);
 const sec5Html = personalCard({
-  icon:'🌀', title:'當前大運【'+curDyGz+'】'+curDyShen+'（'+curDyAge+'～'+curDyEnd+'歲）', id:'BAZI_021',
-  personalSummary:client.name+'，你目前走到【'+curDyGz+'】大運，主題是【'+curDyShen+'】。白話說，這十年不是單純好或壞，而是會把「'+tenGodLifeExamples(curDyShen)+'」這件事推到你面前。',
+  icon:'🌀', title:reportYear+'所在大運【'+curDyGz+'】'+curDyShen+'（'+curDyAge+'～'+curDyEnd+'歲）', id:'BAZI_021',
+  personalSummary:client.name+'，'+reportYear+'年位於【'+curDyGz+'】大運，主題是【'+curDyShen+'】。白話說，這十年不是單純好或壞，而是會把「'+tenGodLifeExamples(curDyShen)+'」這件事推到你面前。',
   details:[
     '所謂【'+curDyShen+'】課題，白話就是：'+tenGodLifeExamples(curDyShen)+'。',
     '這段時間大約落在 '+curDyAge+' 到 '+curDyEnd+' 歲，會比較明顯地把這些課題帶到你生活裡。',
@@ -5737,12 +5783,22 @@ const sec5Html = personalCard({
 
 // ⑥ 流年
 const lyRelation = getRelation(riWx, lyWx);
+const annualAge=reportYear-Number(client.year);
+const annualPillarHits=pillarList.filter(item=>item.tg===lyTg||item.dz===lyDz).map(item=>`${item.label}【${item.tg}${item.dz}】`).join('、');
+const annualBranchClashes={子:'午',午:'子',丑:'未',未:'丑',寅:'申',申:'寅',卯:'酉',酉:'卯',辰:'戌',戌:'辰',巳:'亥',亥:'巳'};
+const annualClashHits=pillarList.filter(item=>annualBranchClashes[lyDz]===item.dz).map(item=>`${item.label}【${item.tg}${item.dz}】`).join('、');
+const annualFocus=tenGodLifeExamples(lyStar);
 const sec6Html = personalCard({
   icon:'📅', title:lyYear+'年流年【'+lyGz+'】對你的影響', id:'BAZI_024',
   personalSummary:lyYear+'年是【'+lyGz+'】年，流年天干【'+lyTg+'】對你來說是【'+lyStar+'】。這一年不是只看好壞，而是看它把哪一種能量推到你面前。',
   details:[
+    `${lyYear}年約為實歲${annualAge-1}～${annualAge}歲；流年天干【${lyTg}】屬${lyWx}，對日主【${riTg}】形成【${lyStar}】，年度主題會集中在「${annualFocus}」。`,
+    `原局與年度的作用：${lyRelation}。${isStrong?'身強時重點是把能量導向成果與現實承接，避免只靠意志硬推。':'身弱時宜先守住負荷與資源，再選擇真正重要的目標投入。'}`,
     ...liunianAppliedSummary(),
     '大運【'+curDyGz+'】遇上流年【'+lyGz+'】：'+getDayunLiunianNote(curDyWx, lyWx)+'。',
+    annualPillarHits?`流年干支與原局出現同字，會特別放大${annualPillarHits}所代表的生活領域；同一議題容易反覆出現，也更適合集中處理。`:'流年干支未與原局形成明顯同字，事件多半透過大運主題與外部環境逐步顯現。',
+    annualClashHits?`流年地支【${lyDz}】沖動${annualClashHits}，相關宮位較容易出現變動、重新安排或界線調整；重要決定宜預留備案與緩衝。`:'流年地支沒有直接沖到原局四支，節奏較適合按計畫推進，但仍需依流月觀察高低點。',
+    `年度執行節奏：先把「${annualFocus}」轉成一項可交付成果，年中檢查現金流、合作責任與身體負荷，年底再決定是否擴張。`,
     advisoryGuideFor(lyStar),
   ].filter(Boolean),
   tags:['流年'+lyGz, lyStar, lyYear+'年']
@@ -6299,7 +6355,7 @@ const aiReportTags={
       controllingPressure:{element:healthCautionWx,count:Number(visibleWxCounts[healthCautionWx]||0),targetElement:riWx,targetOrgans:WX_ORGAN[riWx]||''},
       rule:'健康判讀須以當次命盤的 elementCounts 為準：數量高代表旺，數量為 0 才是缺；依實際生剋與臟腑映射描述，不得套用範例數值。'
     },
-    fengShui:{topIntersections:bestFengshuiIntersections(xuOverlapSummary()),wealthDirections:xuFs.wealth||'',year:CURRENT_YEAR}
+    fengShui:{topIntersections:bestFengshuiIntersections(xuOverlapSummary()),wealthDirections:xuFs.wealth||'',year:reportYear}
   },
   generationPolicy:{
     deterministicCalculationIsSourceOfTruth:true,
