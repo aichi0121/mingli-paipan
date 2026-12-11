@@ -3295,6 +3295,7 @@ return {
 }
 
 let aiReportRequestId=0;
+let reportRenderId=0;
 let aiReportPending=false;
 const AI_REPORT_CACHE_VERSION='2026-08-23-v6.0-personalized-liuri-summary';
 let lastAiReportTags=null;
@@ -3375,7 +3376,7 @@ return [
   {label:'事業結構',value:`${domains.career?.officialCount??0}官星・${domains.career?.outputCount??0}食傷`,tone:'career'},
   {label:'財運結構',value:`${domains.wealth?.count??0}財星・${domains.wealth?.robWealth??0}劫財`,tone:'wealth'},
   {label:'關係模式',value:`${relationship.spousePalace||'日支'}夫妻宮・${relationship.gender==='男'?'妻星':'夫星'}${relationship.spouseElement||''}`,tone:'relationship'},
-  {label:'健康重點',value:domains.health?.dayMasterOrgans||'依五行調養',tone:'health'},
+  {label:'日常保養',value:'睡眠・飲食・活動',tone:'health'},
   {label:`${annual.year||'流年'}主題`,value:`${annual.ganzhi||''}${annual.tenGod||''}・${currentLuck.ganzhi||''}${currentLuck.tenGod||''}`,tone:'annual'}
 ];
 }
@@ -3406,18 +3407,19 @@ const fullReport=document.getElementById('tab-full');
 if(!fullReport) return;
 fullReport.querySelectorAll('.ai-inline-summary').forEach(node=>node.remove());
 normalizedAiChapterSummaries(chapters).forEach(chapter=>{
+  if(['⑥','⑪'].includes(chapter.number)) return;
   const body=fullReport.querySelector(`details.kb-section[data-report-chapter="${chapter.number}"] > .section-body`);
   if(!body) return;
   body.insertAdjacentHTML('beforeend',`<aside class="ai-inline-summary"><h4>Gemini 本章總結</h4><ul>${chapter.bullets.map(item=>`<li><strong>${aiEscape(item?.label||'重點')}：</strong>${aiEscape(item?.value||'')}</li>`).join('')}</ul></aside>`);
 });
 }
-function aiDomainAnalysisHtml(data){
+function aiDomainAnalysisHtml(data,annual){
 const domains=[
   ['事業',data?.career],
   ['財運',data?.wealth],
   ['感情',data?.relationship],
-  ['健康',data?.health],
-  ['年度',data?.annual],
+  ['健康',{headline:'日常保養',analysis:'維持規律睡眠、均衡飲食與適量活動。'}],
+  ['年度',{headline:`${annual.year} 年｜${annual.conclusion}`,action:annual.action}],
   ['空間',data?.fengShui]
 ];
 return domains.map(([label,item])=>{
@@ -3428,7 +3430,7 @@ return domains.map(([label,item])=>{
 function renderAiReport(data,tags,model=''){
 const keywordHtml=aiKeywordHtml(deterministicAiKeywords(tags));
 const calculatedSummary=deterministicAiSummary(tags);
-const domainHtml=aiDomainAnalysisHtml(data);
+const domainHtml=aiDomainAnalysisHtml(data,tags.timing.annual);
 const full=document.getElementById('ai-full-report');
 const quick=document.getElementById('ai-quick-report');
 if(full){
@@ -3679,6 +3681,10 @@ select.innerHTML=Array.from({length:end-start+1},(_,index)=>{
 // 渲染報告主函式
 // ══════════════════════════════════════════════
 function renderReport(client){
+const renderId=++reportRenderId;
+++aiReportRequestId;
+aiReportPending=false;
+document.getElementById('btn-export-pdf').disabled=false;
 populateReportYearSelect();
 const bazi=client.baziData;
 const nian=bazi['年柱']||{};
@@ -3749,7 +3755,8 @@ const qiyun=bazi['大运']?.['起运日期']?'起運：'+bazi['大运']['起运�
 document.getElementById('qiyun-cell').textContent=qiyun;
 
 renderDayun(bazi,selectedReportYear);
-renderAnalysisAsync(client, bazi).catch(error=>{
+renderAnalysisAsync(client, bazi,renderId).catch(error=>{
+  if(renderId!==reportRenderId) return;
   console.error('Report render failed:', error);
   renderReportFailure(error);
 });
@@ -3814,7 +3821,7 @@ const TG_A=['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
 const DZ_A=['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
 function getGZ(y){return{gz:TG_A[(y-4)%10]+DZ_A[(y-4)%12],tg:TG_A[(y-4)%10]};}
 
-const lyAgeRow=['<td class="row-label-cell">歲數</td>'];
+const lyAgeRow=['<td class="row-label-cell">虛歲</td>'];
 const lyYearRow=['<td class="row-label-cell">年份</td>'];
 const lyGzRow=['<td class="row-label-cell">流年</td>'];
 for(let y=dyStart;y<=dyEnd;y++){
@@ -3988,7 +3995,7 @@ if(full) full.innerHTML=html;
 if(quick) quick.innerHTML=html;
 }
 
-async function renderAnalysisAsync(client, bazi){
+async function renderAnalysisAsync(client, bazi,renderId){
 const reportYear=selectedReportYear;
 document.getElementById('tab-full').innerHTML='<div class="kb-loading">🔮 正在為你分析命盤⋯</div>';
 document.getElementById('tab-quick').innerHTML='<div class="kb-loading">🔮 正在為你分析命盤⋯</div>';
@@ -3996,6 +4003,7 @@ document.getElementById('tab-quick').innerHTML='<div class="kb-loading">🔮 正
 const kbNew = await fetchKB('bazi_knowledge_colloquial.json')
   || await fetchKB('bazi_knowledge_base_complete.json');
 const teacherKB = await fetchKB('bazi_teacher_perspectives.json');
+if(renderId!==reportRenderId) return;
 
 if(!kbNew){
   const err='<div class="kb-error">❌ 知識庫載入失敗，請重新整理頁面</div>';
@@ -5784,25 +5792,33 @@ const sec5Html = personalCard({
 // ⑥ 流年
 const lyRelation = getRelation(riWx, lyWx);
 const annualAge=reportYear-Number(client.year);
-const annualPillarHits=pillarList.filter(item=>item.tg===lyTg||item.dz===lyDz).map(item=>`${item.label}【${item.tg}${item.dz}】`).join('、');
-const annualBranchClashes={子:'午',午:'子',丑:'未',未:'丑',寅:'申',申:'寅',卯:'酉',酉:'卯',辰:'戌',戌:'辰',巳:'亥',亥:'巳'};
-const annualClashHits=pillarList.filter(item=>annualBranchClashes[lyDz]===item.dz).map(item=>`${item.label}【${item.tg}${item.dz}】`).join('、');
-const annualFocus=tenGodLifeExamples(lyStar);
-const sec6Html = personalCard({
-  icon:'📅', title:lyYear+'年流年【'+lyGz+'】對你的影響', id:'BAZI_024',
-  personalSummary:lyYear+'年是【'+lyGz+'】年，流年天干【'+lyTg+'】對你來說是【'+lyStar+'】。這一年不是只看好壞，而是看它把哪一種能量推到你面前。',
-  details:[
-    `${lyYear}年約為實歲${annualAge-1}～${annualAge}歲；流年天干【${lyTg}】屬${lyWx}，對日主【${riTg}】形成【${lyStar}】，年度主題會集中在「${annualFocus}」。`,
-    `原局與年度的作用：${lyRelation}。${isStrong?'身強時重點是把能量導向成果與現實承接，避免只靠意志硬推。':'身弱時宜先守住負荷與資源，再選擇真正重要的目標投入。'}`,
-    ...liunianAppliedSummary(),
-    '大運【'+curDyGz+'】遇上流年【'+lyGz+'】：'+getDayunLiunianNote(curDyWx, lyWx)+'。',
-    annualPillarHits?`流年干支與原局出現同字，會特別放大${annualPillarHits}所代表的生活領域；同一議題容易反覆出現，也更適合集中處理。`:'流年干支未與原局形成明顯同字，事件多半透過大運主題與外部環境逐步顯現。',
-    annualClashHits?`流年地支【${lyDz}】沖動${annualClashHits}，相關宮位較容易出現變動、重新安排或界線調整；重要決定宜預留備案與緩衝。`:'流年地支沒有直接沖到原局四支，節奏較適合按計畫推進，但仍需依流月觀察高低點。',
-    `年度執行節奏：先把「${annualFocus}」轉成一項可交付成果，年中檢查現金流、合作責任與身體負荷，年底再決定是否擴張。`,
-    advisoryGuideFor(lyStar),
-  ].filter(Boolean),
-  tags:['流年'+lyGz, lyStar, lyYear+'年']
-});
+const annualInteractions=[];
+for(const {label,dz} of [...pillarList,{label:'大運',dz:curDyDz}]){
+  for(const [type,pairs] of [['六合',['子丑','寅亥','卯戌','辰酉','巳申','午未']],['六沖',['子午','丑未','寅申','卯酉','辰戌','巳亥']]]){
+    if(pairs.some(pair=>pair===lyDz+dz||pair===dz+lyDz)){
+      annualInteractions.push(`流年${lyDz}與${label}${dz}構成${type}`);
+    }
+  }
+}
+function annualPlan(star){
+  if(star==='傷官') return ['把新做法推出去，測試外界反應','選一項作品或提案試行，依回饋決定保留或調整的部分。'];
+  if(star==='食神') return ['把有效的做法整理成可持續交付的成果','選一項已驗證的作品或服務，寫下流程與驗收標準，再完成一次交付。'];
+  return [tenGodLifeExamples(star),'選一項與年度主題相符的目標，先訂出可驗收的小成果。'];
+}
+const [annualConclusion,annualAction]=annualPlan(lyStar);
+const annualEvidence=`日主${riTg}遇流年天干${lyTg}為${lyStar}，流年地支${lyDz}屬${WX_MAP[lyDz]}。所選年份的大運為${curDyGz||'未列入排盤'}${curDyShen}。${annualInteractions.length?annualInteractions.join('、')+'。':''}`;
+const annualComparison=[2026,2027].includes(reportYear) ? [2026,2027].map(year=>{
+  const stem=TG_ARR[(year-4)%10];
+  const star=toTrad(getShishen(riTg,stem));
+  return `${year} ${stem}${DZ_ARR[(year-4)%12]}（${star}）｜${annualPlan(star)[0]}`;
+}) : [];
+const ageLabel=annualAge<0?'出生前':`虛歲 ${annualAge+1} 歲／實歲 ${Math.max(0,annualAge-1)}～${annualAge} 歲（依生日）`;
+const sec6Html=`<div class="report-block"><h4>${lyYear} 年流年【${lyGz}】</h4>
+<p><strong>年度結論：</strong>${aiEscape(annualConclusion)}。</p>
+<p><strong>命盤依據：</strong>${aiEscape(annualEvidence)}</p>
+<p><strong>具體行動：</strong>${aiEscape(annualAction)}</p>
+${annualComparison.length?`<h4>2026 與 2027 的差別</h4>${annualComparison.map(line=>`<p>${aiEscape(line)}</p>`).join('')}`:''}
+<p>${ageLabel}</p></div>`;
 
 // ⑦ 財運
 const reportDecisions=plainDecisionProfiles();
@@ -5851,19 +5867,7 @@ const sec9Html = personalCard({
 });
 
 // ⑩ 健康
-const sec10Html = personalCard({
-  icon:'🏥', title:'你的健康體質分析', id:'BAZI_042',
-  personalSummary:healthStructureSummary(),
-  details:[
-    client.name+'，你的日主【'+riTg+riWx+'】對應到身體上，主要會看【'+(WX_ORGAN[riWx]||'')+'】。',
-    '主要保養方向可以先放在【'+(WX_ORGAN[riWx]||'—')+'】。',
-    '命盤裡相對需要補足的地方，也可以留意【'+(WX_ORGAN[weakWx]||'—')+'】。',
-    lyYear+'年流年【'+lyGz+'】五行屬【'+lyWx+'】，'+getHealthNote(lyWx,riWx)+'。',
-    ...healthDetailByStructure(),
-    ...healthInsights,
-  ].filter(Boolean),
-  tags:['注意'+(WX_ORGAN[riWx]?.split('、')[0]||''), strongLabel, '流年'+lyGz]
-});
+const sec10Html='<p>維持規律睡眠、均衡飲食與適量活動。</p>';
 
 // ⑪ 子女與心血作品
 const childWork = childWorkAnalysis();
@@ -6167,7 +6171,7 @@ const quickPainCards=[
   {tone:'love',icon:'💕',title:'感情真正卡住的點',question:loveQuestion,diagnosis:loveDiagnosis,risk:loveRisk,preview:[`夫妻宮【${riDz}】真正要的安全感是什麼？`,`哪一類對象最容易觸動你的靠近與退縮？`,`${lyYear}年哪個關係課題需要先說清楚？`]},
   {tone:'career',icon:'💼',title:'職涯的下一個分岔點',question:careerQuestion,diagnosis:careerDiagnosis,risk:careerRisk,preview:[`【${curDyGz}${curDyShen}】十年真正要累積的是什麼？`,`${lyYear}年適合守住、轉換，還是開始打造第二收入？`,`你的工作價值怎麼從忙碌變成可被定價的成果？`]},
   {tone:'family',icon:'🏠',title:'責任與界線的來源',question:familyQuestion,diagnosis:familyDiagnosis,risk:familyRisk,preview:['哪些責任是愛，哪些其實已變成消耗？','如何拒絕才不會落入愧疚或關係拉扯？','原生家庭模式會怎麼影響你的伴侶與職涯選擇？']},
-  {tone:'health',icon:'🏥',title:'壓力最先落在哪裡',question:healthQuestion,diagnosis:healthDiagnosis,risk:healthRisk,preview:[`壓力為什麼先反映在${coreOrgan}、睡眠或恢復力？`,`${lyYear}年哪些月份要主動減量與安排休息？`,`最適合你的恢復方法是補能量、疏通，還是建立界線？`]}
+  {tone:'health',icon:'🏥',title:'日常保養',question:'最近的生活節奏有留出休息時間嗎？',diagnosis:'維持規律睡眠、均衡飲食與適量活動。',risk:healthRisk,preview:['和諮詢師討論如何把休息排進日常。']}
 ];
 
     function quickPainCard({tone,icon,title,question,diagnosis,risk,preview}){
@@ -6268,6 +6272,8 @@ const childBirthOrder=childBirthOrderSequence();
 const aiReportTags={
   rawChapters,
   clientContext:{
+    id:client.id,
+    birth:[client.year,client.month,client.day,client.hour,client.minute],
     name:client.name,
     gender:client.gender,
     genderRule:client.gender==='男'
@@ -6307,7 +6313,7 @@ const aiReportTags={
   },
   timing:{
     currentLuck:{ganzhi:curDyGz,tenGod:curDyShen,element:curDyWx,ageRange:`${curDyAge}～${curDyEnd}`,isResource:['正印','偏印'].includes(curDyShen)},
-    annual:{year:Number(lyYear),ganzhi:lyGz,stem:lyTg,branch:lyDz,element:lyWx,tenGod:lyStar,relation:lyRelation,isResource:['正印','偏印'].includes(lyStar)},
+    annual:{year:Number(lyYear),ganzhi:lyGz,stem:lyTg,branch:lyDz,element:lyWx,tenGod:lyStar,relation:lyRelation,interactions:annualInteractions,conclusion:annualConclusion,action:annualAction,isResource:['正印','偏印'].includes(lyStar)},
     dailyGuidance:{
       date:formatDate,
       favorableElements:yongshen,
@@ -6370,7 +6376,7 @@ const localAiKeywords=[
   {label:'事業結構',value:`${guanEntries.length}官星・${shiShangEntries.length}食傷`,tone:'career'},
   {label:'財運結構',value:`${caiEntries.length}財星・${jieCaiEntries.length}劫財`,tone:'wealth'},
   {label:'關係模式',value:`${riDz}夫妻宮・${client.gender==='男'?'妻星':'夫星'}${peiouStar}`,tone:'relationship'},
-  {label:'健康重點',value:WX_ORGAN[riWx]||'依五行調養',tone:'health'},
+  {label:'日常保養',value:'睡眠・飲食・活動',tone:'health'},
   {label:`${lyYear}主題`,value:`${lyGz}${lyStar}・${curDyGz}${curDyShen}`,tone:'annual'}
 ];
 const localAiSummary=`這張盤以【${riTg}${riWx}】與【${strongLabel}】為核心；原局有${caiEntries.length}個財星、${guanEntries.length}個官星、${shiShangEntries.length}個食傷訊號。目前【${curDyGz}${curDyShen}】大運遇上【${lyGz}${lyStar}】流年，解讀時要把原局能力、十年環境與今年事件一起看。`;
@@ -6386,7 +6392,7 @@ ${section('💰','⑦ 財運分析',sec7Html)}
 ${section('💼','⑧ 事業職涯分析',sec8Html)}
 ${section('💕','⑨ 感情婚姻分析',sec9Html)}
 ${section('👶','⑩ 子女與心血作品緣分',secChildHtml)}
-${section('🏥','⑪ 健康體質分析',sec10Html)}
+${section('🏥','⑪ 日常保養',sec10Html)}
 ${section('📆','⑫ 每月流日日曆',sec11Html)}
 ${section('🏠','⑬ 八字×風水整合佈局',sec12Html)}
 <div class="doris-quote">
@@ -6420,8 +6426,8 @@ const lockedFullHtml = `
 `;
 const fullBtn = document.getElementById('tab-btn-full');
 const quickBtn = document.getElementById('tab-btn-quick');
-document.getElementById('tab-full').innerHTML  = canViewTeacherReport() ? fullHtml : lockedFullHtml;
-document.getElementById('tab-quick').innerHTML = quickHtml;
+document.getElementById('tab-full').innerHTML  = canViewTeacherReport() ? fullHtml.replaceAll('今年',lyYear+' 年') : lockedFullHtml;
+document.getElementById('tab-quick').innerHTML = quickHtml.replaceAll('今年',lyYear+' 年');
 refreshChapterNav();
 if(canViewTeacherReport()){
   fullBtn?.classList.remove('hidden');
