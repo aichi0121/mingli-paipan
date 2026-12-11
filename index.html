@@ -1851,6 +1851,24 @@ details.kb-section summary::after{display:none;}
 .fs-item{display:inline-block;font-size:0.7rem;color:#666;margin:0 2px;}
 .canggan-cell span{font-size:0.85rem;}
 #annual-print-report{display:none;}
+.report-views{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));}
+.report-reading{max-width:790px;margin:0 auto;line-height:1.8;}
+.report-reading .annual-print-page{padding:22px 0;border-bottom:1px solid var(--line);}
+.report-reading .annual-print-hero{padding:22px 26px;background:#233e34;color:white;border-radius:8px;}
+.report-reading .annual-print-hero h1{margin:6px 0;font-size:clamp(1.5rem,4vw,2.1rem);}
+.report-reading h2{font-size:1.2rem;margin:3px 0 7px;}
+.report-reading .annual-print-card{padding:16px 0;border-bottom:1px solid var(--line);}
+.report-reading .annual-print-focus,.report-reading .annual-print-basis,.report-reading .annual-print-checks{margin:16px 0;padding:15px 20px;background:#f4ede3;border-radius:6px;}
+.report-reading .annual-print-basis{background:#eef1e9;}
+.report-reading .annual-print-kicker,.report-reading .annual-print-running{font-size:.83rem;color:#705139;}
+.report-reading .annual-print-hero .annual-print-kicker{color:#e8cbae;}
+.report-reading .annual-print-footer{display:none;}
+.report-reading .annual-print-result,.report-reading .annual-print-outlook p + p{margin-top:8px;}
+.report-reading dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.report-reading dd{margin:0;}
+.report-reading ul{list-style:square;padding-left:1.4rem;}
+.annual-view-controls{margin:0 auto;max-width:790px;text-align:right;}
+.annual-view-controls select{margin-left:8px;padding:6px;}
 @media print{
   body.annual-print > :not(#annual-print-report){display:none!important;}
   body.annual-print > #annual-print-report{display:block;color:#272c25;font-size:11pt;line-height:1.7;print-color-adjust:exact;-webkit-print-color-adjust:exact;}
@@ -1980,8 +1998,6 @@ details.kb-section summary::after{display:none;}
 <button class="btn btn-ghost" onclick="showScreen('screen-list')">← 返回客戶列表</button>
 <div style="display:flex;gap:8px;">
 <button id="btn-export-pdf" class="btn btn-primary" onclick="exportReportPdf()">🖨 匯出 PDF</button>
-<button id="btn-export-annual" class="btn btn-ghost hidden" onclick="exportAnnualReport()">匯出流年 PDF</button>
-<button id="btn-export-natal" class="btn btn-ghost hidden" onclick="exportNatalReport()">匯出個人命盤 PDF</button>
 </div>
 </div>
 
@@ -2101,12 +2117,19 @@ details.kb-section summary::after{display:none;}
 <div class="card">
 <div id="pdf-report-header" class="pdf-report-header"></div>
 <div class="section-title">命理分析報告</div>
-<div class="tab-bar no-print">
-<button id="tab-btn-full" class="tab-btn active" onclick="switchTab('full',this)">📋 完整版</button>
-<button id="tab-btn-quick" class="tab-btn" onclick="switchTab('quick',this)">⚡ 快速版</button>
+<div class="tab-bar report-views no-print" aria-label="報告檢視">
+<button id="tab-btn-full" class="tab-btn active" onclick="switchTab('full')">完整版</button>
+<button id="tab-btn-quick" class="tab-btn" onclick="switchTab('quick')">快速版</button>
+<button id="tab-btn-natal" class="tab-btn hidden" onclick="switchTab('natal')">全盤命理分析</button>
+<button id="tab-btn-annual" class="tab-btn hidden" onclick="switchTab('annual')">流年綜合運勢</button>
 </div>
 <div id="tab-full"><div class="kb-loading">知識庫載入中⋯</div></div>
 <div id="tab-quick" class="hidden"><div class="kb-loading">知識庫載入中⋯</div></div>
+<div id="tab-natal" class="report-reading hidden"></div>
+<div id="tab-annual" class="hidden">
+  <label class="annual-view-controls no-print">流年報告年份<select id="annual-view-year" onchange="changeReportYear(this.value)"></select></label>
+  <div id="annual-view-content" class="report-reading"></div>
+</div>
 </div>
 
 </div><!-- /screen-report -->
@@ -2711,10 +2734,10 @@ if(id==='screen-list') renderClientList();
 window.scrollTo(0,0);
 }
 
+const reportViews=['full','quick','natal','annual'];
+let activeReportView='full';
 function getVisibleReportTab(){
-  const full=document.getElementById('tab-full');
-  const quick=document.getElementById('tab-quick');
-  return full && !full.classList.contains('hidden') ? full : quick;
+  return document.getElementById('tab-'+activeReportView);
 }
 
 function refreshChapterNav(){
@@ -3544,7 +3567,7 @@ lastAiReportTags=tags;
 const requestId=++aiReportRequestId;
 aiReportPending=true;
 const exportBtn=document.getElementById('btn-export-pdf');
-if(exportBtn) exportBtn.disabled=true;
+if(exportBtn && activeReportView==='full') exportBtn.disabled=true;
 try{
   const cacheKey=aiReportCacheKey(tags);
   let cached=null;
@@ -3604,6 +3627,8 @@ function printClientReport(html,label){
   }
 }
 function exportReportPdf(){
+if(activeReportView==='natal') return exportNatalReport();
+if(activeReportView==='annual') return exportAnnualReport();
 if(aiReportPending && !confirm('情境化分析仍在生成中。要先匯出目前的本機精算版本嗎？')) return;
 const client=currentReportClient||{};
 const header=document.getElementById('pdf-report-header');
@@ -3733,6 +3758,7 @@ select.innerHTML=Array.from({length:end-start+1},(_,index)=>{
   const year=start+index;
   return `<option value="${year}"${year===selectedReportYear?' selected':''}>${year}${year===CURRENT_YEAR?'（今年）':''}</option>`;
 }).join('');
+document.getElementById('annual-view-year').innerHTML=select.innerHTML;
 }
 
 // ══════════════════════════════════════════════
@@ -3741,12 +3767,12 @@ select.innerHTML=Array.from({length:end-start+1},(_,index)=>{
 function renderReport(client){
 annualPrintHtml='';
 natalPrintHtml='';
-document.getElementById('btn-export-annual').classList.add('hidden');
-document.getElementById('btn-export-natal').classList.add('hidden');
+document.getElementById('tab-natal').textContent='';
+document.getElementById('annual-view-content').textContent='';
 const renderId=++reportRenderId;
 ++aiReportRequestId;
 aiReportPending=false;
-document.getElementById('btn-export-pdf').disabled=false;
+switchTab(activeReportView);
 populateReportYearSelect();
 const bazi=client.baziData;
 const nian=bazi['年柱']||{};
@@ -4055,12 +4081,16 @@ const full=document.getElementById('tab-full');
 const quick=document.getElementById('tab-quick');
 if(full) full.innerHTML=html;
 if(quick) quick.innerHTML=html;
+document.getElementById('tab-natal').innerHTML=html;
+document.getElementById('annual-view-content').innerHTML=html;
 }
 
 async function renderAnalysisAsync(client, bazi,renderId){
 const reportYear=selectedReportYear;
 document.getElementById('tab-full').innerHTML='<div class="kb-loading">🔮 正在為你分析命盤⋯</div>';
 document.getElementById('tab-quick').innerHTML='<div class="kb-loading">🔮 正在為你分析命盤⋯</div>';
+document.getElementById('tab-natal').innerHTML='<div class="kb-loading">正在整理個人命盤⋯</div>';
+document.getElementById('annual-view-content').innerHTML='<div class="kb-loading">正在整理流年運勢⋯</div>';
 
 const kbNew = await fetchKB('bazi_knowledge_colloquial.json')
   || await fetchKB('bazi_knowledge_base_complete.json');
@@ -4071,6 +4101,8 @@ if(!kbNew){
   const err='<div class="kb-error">❌ 知識庫載入失敗，請重新整理頁面</div>';
   document.getElementById('tab-full').innerHTML=err;
   document.getElementById('tab-quick').innerHTML=err;
+  document.getElementById('tab-natal').innerHTML=err;
+  document.getElementById('annual-view-content').innerHTML=err;
   return;
 }
 
@@ -6670,21 +6702,15 @@ const lockedFullHtml = `
   </div>
 </div>
 `;
-const fullBtn = document.getElementById('tab-btn-full');
-const quickBtn = document.getElementById('tab-btn-quick');
 document.getElementById('tab-full').innerHTML  = canViewTeacherReport() ? fullHtml.replaceAll('今年',lyYear+' 年') : lockedFullHtml;
 document.getElementById('tab-quick').innerHTML = quickHtml.replaceAll('今年',lyYear+' 年');
-refreshChapterNav();
 if(canViewTeacherReport()){
   annualPrintHtml=buildAnnualClientReport();
   natalPrintHtml=buildNatalClientReport();
-  document.getElementById('btn-export-annual').classList.remove('hidden');
-  document.getElementById('btn-export-natal').classList.remove('hidden');
-  fullBtn?.classList.remove('hidden');
-}else{
-  fullBtn?.classList.add('hidden');
-  switchTab('quick', quickBtn);
+  document.getElementById('tab-natal').innerHTML=natalPrintHtml;
+  document.getElementById('annual-view-content').innerHTML=annualPrintHtml;
 }
+switchTab(activeReportView);
 if(canViewTeacherReport()) void enhanceReportWithGemini(aiReportTags);
 }
 
@@ -6724,17 +6750,24 @@ if(canViewTeacherReport()) void enhanceReportWithGemini(aiReportTags);
       }
       alert('LINE 官方帳號連結尚未設定，請聯繫管理員設定 DORIS_LINE_OFFICIAL_URL。');
     }
-function switchTab(tab,btn){
-if(tab === 'full' && !canViewTeacherReport()){
-  alert('完整版只開放給管理員或命理師帳號。朋友試用會看到客戶快速版。');
-  tab = 'quick';
-  btn = document.getElementById('tab-btn-quick') || btn;
-}
-document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-btn.classList.add('active');
-document.getElementById('tab-full') .classList.toggle('hidden',tab!=='full');
-document.getElementById('tab-quick').classList.toggle('hidden',tab!=='quick');
-refreshChapterNav();
+function switchTab(tab){
+  const allowed=canViewTeacherReport();
+  activeReportView=reportViews.includes(tab)&&(allowed||tab==='quick')?tab:'quick';
+  for(const view of reportViews){
+    const selected=view===activeReportView;
+    const button=document.getElementById('tab-btn-'+view);
+    button.classList.toggle('hidden',!allowed&&view!=='quick');
+    button.classList.toggle('active',selected);
+    button.setAttribute('aria-pressed',String(selected));
+    document.getElementById('tab-'+view).classList.toggle('hidden',!selected);
+  }
+  const exportBtn=document.getElementById('btn-export-pdf');
+  exportBtn.disabled=(activeReportView==='natal'&&!natalPrintHtml)
+    ||(activeReportView==='annual'&&!annualPrintHtml)
+    ||(activeReportView==='full'&&aiReportPending);
+  document.getElementById('chapter-nav-trigger').classList.toggle('hidden',['natal','annual'].includes(activeReportView));
+  toggleChapterNav(false);
+  refreshChapterNav();
 }
 
 // ══════════════════════════════════════════════
